@@ -1,0 +1,90 @@
+name: Publish My Timer RPMs
+
+on:
+  workflow_call:
+    inputs:
+      revision:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      candidate:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/package.yml
+    with:
+      revision: ${{ inputs.revision }}
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: publish-${{ inputs.tag }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      RELEASE_REVISION: ${{ inputs.revision }}
+      PRERELEASE: ${{ inputs.candidate }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.revision }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: rpm-${{ inputs.revision }}-*
+          path: packages
+          merge-multiple: true
+      - name: Verify packages and archive matching source
+        run: |
+          version=$(sed -n 's/^Version: *//p' rpm/harbour-my-timer.spec)
+          release=$(sed -n 's/^Release: *//p' rpm/harbour-my-timer.spec)
+          test "$RELEASE_TAG" = "v$version-$release"
+          for arch in aarch64 armv7hl; do
+            test -s "packages/harbour-my-timer-$version-$release.$arch.rpm"
+          done
+          git archive --prefix="harbour-my-timer-$version/" HEAD | bzip2 > "packages/harbour-my-timer-$version.tar.bz2"
+          cd packages
+          sha256sum ./*.rpm ./*.tar.bz2 > SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: packages/*.rpm
+      - name: Publish verified RPMs and source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          verify_tag() {
+            local target
+            target=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$RELEASE_TAG" --jq .sha)
+            test "$target" = "$RELEASE_REVISION"
+          }
+          verify_tag
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$draft" == false ]]; then
+              exit 0
+            fi
+          else
+            flags=(--verify-tag --draft --generate-notes)
+            if [[ "$PRERELEASE" == true ]]; then
+              flags+=(--prerelease --latest=false)
+            fi
+            gh release create "$RELEASE_TAG" "${flags[@]}"
+          fi
+          gh release upload "$RELEASE_TAG" packages/*.rpm packages/*.tar.bz2 packages/SHA256SUMS --clobber
+          flags=(--draft=false)
+          if [[ "$PRERELEASE" == true ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          verify_tag
+          gh release edit "$RELEASE_TAG" "${flags[@]}"
