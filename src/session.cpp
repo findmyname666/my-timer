@@ -4,9 +4,21 @@
 
 bool Setup::valid() const
 {
-    return prep >= 0 && prep <= 600 && work >= 1 && work <= 3600
-        && rounds >= 1 && rounds <= 99 && rest >= 0 && rest <= 3600
-        && firstCue >= 1 && firstCue < secondCue && secondCue <= 99;
+    const auto validSound = [](Sound sound) {
+        return sound >= Sound::SingleGong && sound <= Sound::TripleGong;
+    };
+    if (prep < 0 || prep > 600 || work < 1 || work > 3600
+            || rounds < 1 || rounds > 99 || rest < 0 || rest > 3600
+            || !validSound(startSound) || !validSound(endSound))
+        return false;
+
+    bool seen[100] = {};
+    for (const auto &cue : cues) {
+        if (cue.percent < 1 || cue.percent > 99 || seen[cue.percent] || !validSound(cue.sound))
+            return false;
+        seen[cue.percent] = true;
+    }
+    return true;
 }
 
 Session::Millis Session::cueOffset(int workSeconds, int percent)
@@ -25,13 +37,17 @@ bool Session::start(const Setup &setup, Millis now)
     if (time > 0)
         steps_.push_back({Prep, 0, time});
 
+    auto cues = setup.cues;
+    std::sort(cues.begin(), cues.end(), [](const RoundCue &a, const RoundCue &b) {
+        return a.percent < b.percent;
+    });
     for (int round = 1; round <= setup.rounds; ++round) {
         if (round == 1 || setup.rest > 0)
-            events_.push_back({time, Start});
-        events_.push_back({time + cueOffset(setup.work, setup.firstCue), First});
-        events_.push_back({time + cueOffset(setup.work, setup.secondCue), Second});
+            events_.push_back({time, setup.startSound});
+        for (const auto &cue : cues)
+            events_.push_back({time + cueOffset(setup.work, cue.percent), cue.sound});
         time += Millis(setup.work) * 1000;
-        events_.push_back({time, End});
+        events_.push_back({time, setup.endSound});
         steps_.push_back({Work, round, time});
         if (round < setup.rounds && setup.rest > 0) {
             time += Millis(setup.rest) * 1000;
@@ -55,23 +71,23 @@ Session::Millis Session::elapsed(Millis now) const
     return std::max<Millis>(0, (paused_ ? pausedAt_ : now) - started_);
 }
 
-Session::Cue Session::update(Millis now)
+Sound Session::update(Millis now)
 {
     if (!running())
-        return Silent;
+        return Sound::Silent;
 
     const auto age = elapsed(now);
     while (step_ < steps_.size() && age >= steps_[step_].end)
         ++step_;
 
     // After a stall, play the most recent cue once instead of replaying a backlog.
-    Cue cue = Silent;
+    Sound sound = Sound::Silent;
     while (event_ < events_.size() && age >= events_[event_].time)
-        cue = events_[event_++].cue;
-    return cue;
+        sound = events_[event_++].sound;
+    return sound;
 }
 
-Session::Cue Session::pause(Millis now)
+Sound Session::pause(Millis now)
 {
     const auto cue = update(now);
     if (running()) {

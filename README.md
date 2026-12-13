@@ -2,9 +2,14 @@
 
 My Timer is an offline interval timer for Sailfish OS. The default session has
 15 seconds of preparation, 30 five-minute work rounds, and 30 seconds of rest
-between rounds. The two editable work cues default to 50% and 80% elapsed.
+between rounds. Work cues default to 50% and 80% elapsed. Add or remove cues
+as needed, or remove all of them to hear only the round bells. Tap a sound
+name to choose and preview a bell.
 With zero rest, the round-end bell also starts the next round.
-The app remembers the last setup used to start a session.
+The app remembers your most recent valid setup. To reuse a setup by name,
+pull down and choose **Save as profile**. Choose **Profiles** to load a saved
+setup. Edits are saved to the current setup, and **Update profile** applies
+them to the selected profile. To delete a profile, long-press its name.
 
 Use the Home cover to check the current phase and remaining time or to start,
 pause, and resume the timer. While the phone is locked, Sailfish notification
@@ -38,9 +43,9 @@ git push origin refs/tags/v0.1.0-1
 
 ## Bell recordings
 
-- Round start and end use single- and triple-strike excerpts of [Boxing Bell Signals](https://freesound.org/people/Mateusz_Chenc/sounds/520998/) by Mateusz_Chenc.
-- The first cue uses [Desk Bell](https://freesound.org/people/ChrisGrundlingh/sounds/765637/) by ChrisGrundlingh.
-- The second cue uses two strikes of [Bell Single 01](https://freesound.org/people/RP1312/sounds/350616/) by RP1312.
+- The default round start and end sounds use single- and triple-strike excerpts of [Boxing Bell Signals](https://freesound.org/people/Mateusz_Chenc/sounds/520998/) by Mateusz_Chenc.
+- The default first cue uses [Desk Bell](https://freesound.org/people/ChrisGrundlingh/sounds/765637/) by ChrisGrundlingh.
+- The default second cue uses two strikes of [Bell Single 01](https://freesound.org/people/RP1312/sounds/350616/) by RP1312.
 
 All three recordings are CC0. The excerpts are mono WAVs and end with one
 second of silence. My Timer marks playback as alarm audio so Sailfish can apply
