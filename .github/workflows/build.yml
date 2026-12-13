@@ -46,7 +46,8 @@ jobs:
           docker run --rm --privileged -e ARCH \
             -v "$PWD/source:/source:ro" -v "$PWD/packages:/packages" "$SDK" \
             bash -euo pipefail -c '
-              build_dir=$(mktemp -d)
+              # Scratchbox2 shares the SDK user home with the target.
+              build_dir=$(mktemp -d "$HOME/my-timer-build.XXXXXX")
               cp -R /source/. "$build_dir"
               cd "$build_dir"
               mb2 -t "SailfishOS-5.1.0.11-$ARCH" build
