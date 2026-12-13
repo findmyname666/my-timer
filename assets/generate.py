@@ -1,31 +1,10 @@
-"""Generate the original app icon and four PCM cue sounds."""
+"""Generate the original app icons."""
 import math
 from pathlib import Path
 import struct
-import wave
 import zlib
 
 root = Path(__file__).resolve().parent.parent
-rate = 44100
-tones = {
-    "start": [(520, 0.17), (780, 0.24)],
-    "first": [(1000, 0.28)],
-    "second": [(1240, 0.16), (0, 0.09), (1240, 0.16)],
-    "end": [(620, 0.65)],
-}
-
-for name, notes in tones.items():
-    samples = bytearray()
-    for frequency, length in notes:
-        count = round(rate * length)
-        for sample in range(count):
-            time = sample / rate
-            envelope = min(1.0, time / 0.008, (count - sample) / (rate * 0.06))
-            signal = math.sin(2 * math.pi * frequency * time)
-            samples.extend(struct.pack("<h", round(23000 * envelope * signal)))
-    with wave.open(str(root / "sounds" / (name + ".wav")), "wb") as track:
-        track.setparams((1, 2, rate, 0, "NONE", "not compressed"))
-        track.writeframes(samples)
 
 
 def chunk(kind, data):

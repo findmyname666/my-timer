@@ -26,8 +26,12 @@ ApplicationWindow {
     }
 
     function playCue(cue) {
-        var sounds = [null, startTone, halfwayTone, finalMinuteTone, endTone]
-        sounds[cue].play()
+        var sounds = [startTone, halfwayTone, finalMinuteTone, endTone]
+        for (var i = 0; i < sounds.length; ++i) {
+            if (sounds[i].playing)
+                sounds[i].stop()
+        }
+        sounds[cue - 1].play()
     }
 
     function updateNotification() {
@@ -58,10 +62,10 @@ ApplicationWindow {
         appName: qsTr("My Timer")
         Component.onDestruction: close()
     }
-    SoundEffect { id: startTone; source: "../sounds/start.wav" }
-    SoundEffect { id: halfwayTone; source: "../sounds/first.wav" }
-    SoundEffect { id: finalMinuteTone; source: "../sounds/second.wav" }
-    SoundEffect { id: endTone; source: "../sounds/end.wav" }
+    SoundEffect { id: startTone; category: "alarm"; source: "../sounds/start.wav" }
+    SoundEffect { id: halfwayTone; category: "alarm"; source: "../sounds/first.wav" }
+    SoundEffect { id: finalMinuteTone; category: "alarm"; source: "../sounds/second.wav" }
+    SoundEffect { id: endTone; category: "alarm"; source: "../sounds/end.wav" }
 
     Connections {
         target: intervalTimer
