@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=My Timer
+Icon=harbour-my-timer
+Exec=harbour-my-timer
+X-Nemo-Application-Type=silica-qt5
+X-Nemo-Single-Instance=yes
+
+[X-Sailjail]
+OrganizationName=org.mytimer
+ApplicationName=MyTimer
+Permissions=Audio
