@@ -21,8 +21,20 @@ c++ -std=c++14 -Wall -Wextra -Werror src/session.cpp tests/session.cpp -o /tmp/m
 
 For Sailfish, build with `sfdk build` from the repository root with the
 appropriate architecture selected. GitHub Actions also builds packages for
-aarch64 and armv7hl. Tags matching the package version, such as `v0.1.0`,
-publish the RPMs, their checksums, and build attestations.
+aarch64 and armv7hl. A PR merged into `main` that changes the app or its
+packaging gets a candidate tag of the form `v0.1.0-0.rc.N`. The tag points to
+the merge result with the RPM release set to `0.rc.N`. GitHub publishes a
+prerelease after both builds pass, with matching source, checksums and RPM
+attestations.
+
+To cut a stable release from a tested candidate, branch from its tag, set
+`Release: 1` in the RPM spec, and commit that change. Then create and push the
+matching stable tag.
+
+```sh
+git tag -a v0.1.0-1 -m "My Timer 0.1.0 stable"
+git push origin refs/tags/v0.1.0-1
+```
 
 The sounds and icons are generated from the original artwork and tone synthesis
 in `assets/generate.py`. Regenerate them with `python3 assets/generate.py`.

@@ -76,7 +76,7 @@ void Timer::refresh(Session::Cue sound)
         ticker_.start(int(session_.nextUpdate(clock_.elapsed())));
     else
         ticker_.stop();
-    emit stateChanged();
     if (sound != Session::Silent)
         emit cue(sound);
+    emit stateChanged();
 }

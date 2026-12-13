@@ -1,5 +1,9 @@
 #include "../src/session.h"
 
+#ifdef NDEBUG
+#error "Session tests require assertions to be enabled"
+#endif
+
 #include <cassert>
 
 int main()

@@ -48,7 +48,10 @@ ApplicationWindow {
         phaseNotice.publish()
     }
 
-    KeepAlive { enabled: intervalTimer.running }
+    KeepAlive {
+        enabled: intervalTimer.running || startTone.playing || halfwayTone.playing
+                 || finalMinuteTone.playing || endTone.playing
+    }
     Notification {
         id: phaseNotice
         property string phaseKey: ""
