@@ -1,6 +1,6 @@
 Name: harbour-my-timer
 Version: 0.1.0
-Release: 1
+Release: 0.rc.2
 Summary: Offline interval timer for Sailfish OS
 License: MIT
 Source0: %{name}-%{version}.tar.bz2
