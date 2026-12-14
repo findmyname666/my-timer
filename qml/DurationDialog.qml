@@ -8,10 +8,10 @@ Dialog {
     property int initialSeconds
     property int minimumSeconds
     property int maximumSeconds
-    readonly property int durationSeconds: minutes.selectedValue * 60 + seconds.selectedValue
+    readonly property int durationSeconds: minutes.value * 60 + seconds.value
     readonly property bool inRange: durationSeconds >= minimumSeconds && durationSeconds <= maximumSeconds
 
-    canAccept: inRange && !minutes.moving && !seconds.moving
+    canAccept: minutes.valid && seconds.valid && inRange
 
     function durationText(totalSeconds) {
         return Math.floor(totalSeconds / 60) + ":" + ("0" + totalSeconds % 60).slice(-2)
@@ -19,8 +19,7 @@ Dialog {
 
     SilicaFlickable {
         anchors.fill: parent
-        contentHeight: content.height
-        interactive: contentHeight > height
+        contentHeight: content.height + Theme.paddingLarge
 
         Column {
             id: content
@@ -29,47 +28,40 @@ Dialog {
 
             DialogHeader { title: dialog.fieldLabel }
 
-            Label {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: dialog.durationText(dialog.durationSeconds)
-                font.pixelSize: Theme.fontSizeLarge
-            }
-
             Row {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 spacing: Theme.paddingMedium
 
-                Column {
+                NumericField {
+                    id: minutes
                     width: (parent.width - parent.spacing) / 2
-
-                    Label {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: qsTr("Minutes")
-                    }
-
-                    DurationWheel {
-                        id: minutes
-                        width: parent.width
-                        maximumValue: Math.floor(dialog.maximumSeconds / 60)
-                        initialValue: Math.floor(dialog.initialSeconds / 60)
-                    }
+                    label: qsTr("Minutes")
+                    placeholderText: label
+                    text: String(Math.floor(dialog.initialSeconds / 60))
+                    minimum: 0
+                    maximum: Math.floor(dialog.maximumSeconds / 60)
+                    backgroundStyle: TextEditor.FilledBackground
+                    validator: RegExpValidator { regExp: /[0-9]{1,2}/ }
+                    errorHighlight: !valid
+                    EnterKey.enabled: valid
+                    EnterKey.iconSource: "image://theme/icon-m-enter-next"
+                    EnterKey.onClicked: seconds.forceActiveFocus()
                 }
 
-                Column {
+                NumericField {
+                    id: seconds
                     width: (parent.width - parent.spacing) / 2
-
-                    Label {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: qsTr("Seconds")
-                    }
-
-                    DurationWheel {
-                        id: seconds
-                        width: parent.width
-                        maximumValue: 59
-                        initialValue: dialog.initialSeconds % 60
-                    }
+                    label: qsTr("Seconds")
+                    placeholderText: label
+                    text: ("0" + dialog.initialSeconds % 60).slice(-2)
+                    minimum: 0
+                    maximum: 59
+                    backgroundStyle: TextEditor.FilledBackground
+                    validator: RegExpValidator { regExp: /[0-9]{1,2}/ }
+                    errorHighlight: !valid
+                    EnterKey.iconSource: "image://theme/icon-m-enter-close"
+                    EnterKey.onClicked: focus = false
                 }
             }
 
@@ -78,10 +70,12 @@ Dialog {
                 width: parent.width - 2 * x
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
-                visible: !dialog.inRange
-                text: qsTr("Choose a duration from %1 to %2.")
-                      .arg(dialog.durationText(dialog.minimumSeconds))
-                      .arg(dialog.durationText(dialog.maximumSeconds))
+                text: !minutes.valid ? qsTr("Minutes must be between 0 and %1.").arg(minutes.maximum)
+                    : !seconds.valid ? qsTr("Seconds must be between 0 and 59.")
+                    : !dialog.inRange ? qsTr("Choose a duration from %1 to %2.")
+                                       .arg(dialog.durationText(dialog.minimumSeconds))
+                                       .arg(dialog.durationText(dialog.maximumSeconds))
+                    : dialog.durationText(dialog.durationSeconds)
             }
         }
     }
