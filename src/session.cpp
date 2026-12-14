@@ -5,7 +5,7 @@
 bool Setup::valid() const
 {
     const auto validSound = [](Sound sound) {
-        return sound >= Sound::SingleGong && sound <= Sound::TripleGong;
+        return sound >= Sound::SingleGong && sound <= Sound::Whistle;
     };
     if (prep < 0 || prep > 600 || work < 1 || work > 3600
             || rounds < 1 || rounds > 99 || rest < 0 || rest > 3600

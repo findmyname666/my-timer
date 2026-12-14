@@ -25,8 +25,20 @@ ApplicationWindow {
         }
     }
 
-    readonly property var soundNames: [qsTr("Single gong"), qsTr("Desk bell"),
-                                       qsTr("Double bell"), qsTr("Triple gong")]
+    // Keep this order aligned with the persisted Sound values.
+    readonly property var sounds: [
+        { name: qsTr("Single gong"), effect: startTone },
+        { name: qsTr("Desk bell"), effect: halfwayTone },
+        { name: qsTr("Double bell"), effect: finalMinuteTone },
+        { name: qsTr("Triple gong"), effect: endTone },
+        { name: qsTr("Chime"), effect: chimeTone },
+        { name: qsTr("Snare hit"), effect: snareTone },
+        { name: qsTr("Steam whistle"), effect: whistleTone }
+    ]
+
+    function soundName(sound) {
+        return sounds[sound - 1].name
+    }
 
     function chooseSound(sound, apply) {
         var dialog = pageStack.push(soundDialog, { selectedSound: sound })
@@ -34,12 +46,12 @@ ApplicationWindow {
     }
 
     function playCue(cue) {
-        var sounds = [startTone, halfwayTone, finalMinuteTone, endTone]
         for (var i = 0; i < sounds.length; ++i) {
-            if (sounds[i].playing)
-                sounds[i].stop()
+            var effect = sounds[i].effect
+            if (effect.playing)
+                effect.stop()
         }
-        sounds[cue - 1].play()
+        sounds[cue - 1].effect.play()
     }
 
     function updateNotification() {
@@ -61,8 +73,9 @@ ApplicationWindow {
     }
 
     KeepAlive {
-        enabled: intervalTimer.running || startTone.playing || halfwayTone.playing
-                 || finalMinuteTone.playing || endTone.playing
+        enabled: intervalTimer.running || app.sounds.some(function(sound) {
+            return sound.effect.playing
+        })
     }
     Notification {
         id: phaseNotice
@@ -74,6 +87,9 @@ ApplicationWindow {
     SoundEffect { id: halfwayTone; category: "alarm"; source: "../sounds/first.wav" }
     SoundEffect { id: finalMinuteTone; category: "alarm"; source: "../sounds/second.wav" }
     SoundEffect { id: endTone; category: "alarm"; source: "../sounds/end.wav" }
+    SoundEffect { id: chimeTone; category: "alarm"; source: "../sounds/chime.wav" }
+    SoundEffect { id: snareTone; category: "alarm"; source: "../sounds/snare.wav" }
+    SoundEffect { id: whistleTone; category: "alarm"; source: "../sounds/whistle.wav" }
 
     Connections {
         target: intervalTimer
@@ -262,7 +278,7 @@ ApplicationWindow {
                         ValueButton {
                             width: parent.width
                             label: qsTr("Start sound")
-                            value: app.soundNames[setupPage.startSound - 1]
+                            value: app.soundName(setupPage.startSound)
                             onClicked: app.chooseSound(setupPage.startSound, function(sound) {
                                 setupPage.startSound = sound
                                 setupPage.rememberDraft()
@@ -271,7 +287,7 @@ ApplicationWindow {
                         ValueButton {
                             width: parent.width
                             label: qsTr("End sound")
-                            value: app.soundNames[setupPage.endSound - 1]
+                            value: app.soundName(setupPage.endSound)
                             onClicked: app.chooseSound(setupPage.endSound, function(sound) {
                                 setupPage.endSound = sound
                                 setupPage.rememberDraft()
@@ -305,7 +321,7 @@ ApplicationWindow {
                                 ValueButton {
                                     width: parent.width
                                     label: qsTr("Cue sound")
-                                    value: app.soundNames[sound - 1]
+                                    value: app.soundName(sound)
                                     description: work.valid && Number(percentText) >= 1 && Number(percentText) <= 99
                                                  ? qsTr("%1 remaining").arg(app.duration(work.value * (100 - Number(percentText)) / 100))
                                                  : ""
@@ -387,29 +403,38 @@ ApplicationWindow {
             id: soundPicker
             property int selectedSound
             DialogHeader { id: soundHeader; title: qsTr("Choose a sound") }
-            Column {
+            SilicaFlickable {
                 anchors.top: soundHeader.bottom
+                anchors.bottom: parent.bottom
                 width: parent.width
-                Repeater {
-                    model: app.soundNames
-                    delegate: Row {
-                        width: parent.width
-                        BackgroundItem {
-                            width: parent.width - preview.width
-                            height: preview.height
-                            onClicked: soundPicker.selectedSound = index + 1
-                            Label {
-                                anchors.left: parent.left
-                                anchors.leftMargin: Theme.horizontalPageMargin
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData
-                                color: soundPicker.selectedSound === index + 1 ? Theme.highlightColor : Theme.primaryColor
+                contentHeight: soundRows.height + Theme.paddingLarge
+                clip: true
+                VerticalScrollDecorator {}
+
+                Column {
+                    id: soundRows
+                    width: parent.width
+                    Repeater {
+                        model: app.sounds.length
+                        delegate: Row {
+                            width: parent.width
+                            BackgroundItem {
+                                width: parent.width - preview.width
+                                height: preview.height
+                                onClicked: soundPicker.selectedSound = index + 1
+                                Label {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: Theme.horizontalPageMargin
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: app.soundName(index + 1)
+                                    color: soundPicker.selectedSound === index + 1 ? Theme.highlightColor : Theme.primaryColor
+                                }
                             }
-                        }
-                        Button {
-                            id: preview
-                            text: qsTr("Preview")
-                            onClicked: app.playCue(index + 1)
+                            Button {
+                                id: preview
+                                text: qsTr("Preview")
+                                onClicked: app.playCue(index + 1)
+                            }
                         }
                     }
                 }

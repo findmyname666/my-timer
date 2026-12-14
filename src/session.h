@@ -4,7 +4,8 @@
 #include <cstdint>
 #include <vector>
 
-enum class Sound { Silent, SingleGong, DeskBell, DoubleBell, TripleGong };
+// These values are stored in timer settings and profiles.
+enum class Sound { Silent, SingleGong, DeskBell, DoubleBell, TripleGong, Chime, Snare, Whistle };
 
 struct RoundCue {
     int percent;

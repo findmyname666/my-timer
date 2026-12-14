@@ -53,13 +53,17 @@ int main()
     assert(timer.update(1000) == Sound::DoubleBell);
     assert(timer.update(2000) == Sound::DoubleBell);
 
-    setup.cues = {{75, Sound::DoubleBell}, {50, Sound::TripleGong}, {25, Sound::SingleGong}};
+    setup.cues = {{75, Sound::Whistle}, {50, Sound::Snare}, {25, Sound::Chime}};
     assert(timer.start(setup, 0));
     assert(timer.update(0) == Sound::DeskBell);
     assert(timer.update(249) == Sound::Silent);
-    assert(timer.update(250) == Sound::SingleGong);
-    assert(timer.update(750) == Sound::DoubleBell);
+    assert(timer.update(250) == Sound::Chime);
+    assert(timer.update(500) == Sound::Snare);
+    assert(timer.update(750) == Sound::Whistle);
     assert(timer.update(751) == Sound::Silent);
+    // A delayed update skips the previous round end and earlier cues.
+    assert(timer.update(1750) == Sound::Whistle);
+    assert(timer.update(1751) == Sound::Silent);
 
     setup.cues.push_back({50, Sound::DeskBell});
     assert(!timer.start(setup, 0));
