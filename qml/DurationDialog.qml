@@ -8,11 +8,10 @@ Dialog {
     property int initialSeconds
     property int minimumSeconds
     property int maximumSeconds
-    readonly property int durationSeconds: minutes.currentIndex * 60 + seconds.currentIndex
+    readonly property int durationSeconds: minutes.selectedValue * 60 + seconds.selectedValue
     readonly property bool inRange: durationSeconds >= minimumSeconds && durationSeconds <= maximumSeconds
 
-    canAccept: minutes.currentIndex >= 0 && seconds.currentIndex >= 0
-               && inRange && !minutes.moving && !seconds.moving
+    canAccept: inRange && !minutes.moving && !seconds.moving
 
     function durationText(totalSeconds) {
         return Math.floor(totalSeconds / 60) + ":" + ("0" + totalSeconds % 60).slice(-2)
@@ -21,6 +20,7 @@ Dialog {
     SilicaFlickable {
         anchors.fill: parent
         contentHeight: content.height
+        interactive: contentHeight > height
 
         Column {
             id: content
@@ -28,6 +28,12 @@ Dialog {
             spacing: Theme.paddingMedium
 
             DialogHeader { title: dialog.fieldLabel }
+
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: dialog.durationText(dialog.durationSeconds)
+                font.pixelSize: Theme.fontSizeLarge
+            }
 
             Row {
                 x: Theme.horizontalPageMargin
@@ -45,8 +51,8 @@ Dialog {
                     DurationWheel {
                         id: minutes
                         width: parent.width
-                        model: Math.floor(dialog.maximumSeconds / 60) + 1
-                        currentIndex: Math.floor(dialog.initialSeconds / 60)
+                        maximumValue: Math.floor(dialog.maximumSeconds / 60)
+                        initialValue: Math.floor(dialog.initialSeconds / 60)
                     }
                 }
 
@@ -61,8 +67,8 @@ Dialog {
                     DurationWheel {
                         id: seconds
                         width: parent.width
-                        model: 60
-                        currentIndex: dialog.initialSeconds % 60
+                        maximumValue: 59
+                        initialValue: dialog.initialSeconds % 60
                     }
                 }
             }
