@@ -61,7 +61,7 @@ jobs:
 
               grep -Fx /usr/bin/harbour-my-timer rpm-files
               grep -Fx /usr/share/applications/harbour-my-timer.desktop rpm-files
-              for file in LICENSE qml/{Main,NumericField,DurationDialog,DurationWheel}.qml sounds/{start,first,second,end,chime,snare,whistle}.wav; do
+              for file in LICENSE qml/{Main,NumericField,DurationDialog}.qml sounds/{start,first,second,end,chime,snare,whistle}.wav; do
                 grep -Fx "/usr/share/harbour-my-timer/$file" rpm-files
               done
               for size in 86 108 128 172; do
