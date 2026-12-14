@@ -5,6 +5,8 @@ My Timer is an offline interval timer for Sailfish OS. The default session has
 between rounds. Work cues default to 50% and 80% elapsed. Add or remove cues
 as needed, or remove all of them to hear only the round start and end sounds.
 Tap a sound name to choose and preview it.
+Tap Preparation, Round length, or Rest between rounds to pick minutes and
+seconds, then accept the duration.
 With zero rest, the round-end sound also starts the next round.
 The app remembers your most recent valid setup. To reuse a setup by name,
 pull down and choose **Save as profile**. Choose **Profiles** to load a saved
