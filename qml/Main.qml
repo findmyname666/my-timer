@@ -15,6 +15,16 @@ ApplicationWindow {
         return minutes + ":" + (seconds % 60 < 10 ? "0" : "") + remainder
     }
 
+    function chooseDuration(label, seconds, minimum, maximum, apply) {
+        var dialog = pageStack.push(Qt.resolvedUrl("DurationDialog.qml"), {
+            fieldLabel: label,
+            initialSeconds: seconds,
+            minimumSeconds: minimum,
+            maximumSeconds: maximum
+        })
+        dialog.accepted.connect(function() { apply(dialog.durationSeconds) })
+    }
+
     function phaseLabel() {
         switch (intervalTimer.phase) {
         case 1: return qsTr("Preparation")
@@ -103,11 +113,13 @@ ApplicationWindow {
 
             property int startSound: intervalTimer.setup.startSound
             property int endSound: intervalTimer.setup.endSound
+            property int prepSeconds: intervalTimer.setup.prep
+            property int workSeconds: intervalTimer.setup.work
+            property int restSeconds: intervalTimer.setup.rest
             property int cueRevision: 0
             property bool ready: false
             readonly property string cueError: validateCues(cueModel.count, cueRevision)
-            readonly property bool setupValid: prep.valid && work.valid && rounds.valid
-                                               && rest.valid && cueError === ""
+            readonly property bool setupValid: rounds.valid && cueError === ""
 
             ListModel { id: cueModel }
 
@@ -152,7 +164,7 @@ ApplicationWindow {
                     var row = cueModel.get(i)
                     cues.push({ percent: Number(row.percentText), sound: row.sound })
                 }
-                return { prep: prep.value, work: work.value, rounds: rounds.value, rest: rest.value,
+                return { prep: prepSeconds, work: workSeconds, rounds: rounds.value, rest: restSeconds,
                          startSound: startSound, endSound: endSound, cues: cues }
             }
 
@@ -176,10 +188,10 @@ ApplicationWindow {
                 draftSaver.stop()
                 ready = false
                 var saved = intervalTimer.setup
-                prep.text = String(saved.prep)
-                work.text = String(saved.work)
+                prepSeconds = saved.prep
+                workSeconds = saved.work
                 rounds.text = String(saved.rounds)
-                rest.text = String(saved.rest)
+                restSeconds = saved.rest
                 startSound = saved.startSound
                 endSound = saved.endSound
                 cueModel.clear()
@@ -270,10 +282,40 @@ ApplicationWindow {
                             onClicked: setupPage.startDraft()
                         }
 
-                        NumericField { id: prep; label: qsTr("Preparation (seconds)"); minimum: 0; maximum: 600; onTextChanged: setupPage.draftTextChanged() }
-                        NumericField { id: work; label: qsTr("Round length (seconds)"); minimum: 1; maximum: 3600; onTextChanged: setupPage.draftTextChanged() }
-                        NumericField { id: rounds; label: qsTr("Rounds"); minimum: 1; maximum: 99; onTextChanged: setupPage.draftTextChanged() }
-                        NumericField { id: rest; label: qsTr("Rest between rounds (seconds)"); minimum: 0; maximum: 3600; onTextChanged: setupPage.draftTextChanged() }
+                        ValueButton {
+                            width: parent.width
+                            label: qsTr("Preparation")
+                            value: app.duration(setupPage.prepSeconds)
+                            onClicked: app.chooseDuration(label, setupPage.prepSeconds, 0, 600, function(seconds) {
+                                setupPage.prepSeconds = seconds
+                                setupPage.rememberDraft()
+                            })
+                        }
+                        ValueButton {
+                            width: parent.width
+                            label: qsTr("Round length")
+                            value: app.duration(setupPage.workSeconds)
+                            onClicked: app.chooseDuration(label, setupPage.workSeconds, 1, 3600, function(seconds) {
+                                setupPage.workSeconds = seconds
+                                setupPage.rememberDraft()
+                            })
+                        }
+                        NumericField {
+                            id: rounds
+                            label: qsTr("Rounds")
+                            minimum: 1
+                            maximum: 99
+                            onTextChanged: setupPage.draftTextChanged()
+                        }
+                        ValueButton {
+                            width: parent.width
+                            label: qsTr("Rest between rounds")
+                            value: app.duration(setupPage.restSeconds)
+                            onClicked: app.chooseDuration(label, setupPage.restSeconds, 0, 3600, function(seconds) {
+                                setupPage.restSeconds = seconds
+                                setupPage.rememberDraft()
+                            })
+                        }
 
                         ValueButton {
                             width: parent.width
@@ -322,8 +364,8 @@ ApplicationWindow {
                                     width: parent.width
                                     label: qsTr("Cue sound")
                                     value: app.soundName(sound)
-                                    description: work.valid && Number(percentText) >= 1 && Number(percentText) <= 99
-                                                 ? qsTr("%1 remaining").arg(app.duration(work.value * (100 - Number(percentText)) / 100))
+                                    description: Number(percentText) >= 1 && Number(percentText) <= 99
+                                                 ? qsTr("%1 remaining").arg(app.duration(setupPage.workSeconds * (100 - Number(percentText)) / 100))
                                                  : ""
                                     onClicked: app.chooseSound(sound, function(chosen) {
                                         cueModel.setProperty(index, "sound", chosen)
@@ -353,8 +395,8 @@ ApplicationWindow {
                             width: parent.width - 2 * x
                             wrapMode: Text.Wrap
                             text: setupPage.cueError !== "" ? setupPage.cueError
-                                  : qsTr("Session %1").arg(app.duration(prep.value + work.value * rounds.value
-                                                                        + rest.value * (rounds.value - 1)))
+                                  : qsTr("Session %1").arg(app.duration(setupPage.prepSeconds + setupPage.workSeconds * rounds.value
+                                                                        + setupPage.restSeconds * (rounds.value - 1)))
                             visible: setupPage.cueError !== "" || setupPage.setupValid
                         }
 
