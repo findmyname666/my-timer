@@ -5,11 +5,14 @@
 #include <QObject>
 #include <QSettings>
 #include <QTimer>
+#include <QStringList>
 #include <QVariantMap>
 
 class Timer : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap setup READ setup NOTIFY setupChanged)
+    Q_PROPERTY(QStringList profileNames READ profileNames NOTIFY profilesChanged)
+    Q_PROPERTY(QString selectedProfile READ selectedProfile NOTIFY profilesChanged)
     Q_PROPERTY(bool active READ active NOTIFY stateChanged)
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY stateChanged)
@@ -21,6 +24,8 @@ class Timer : public QObject {
 public:
     explicit Timer(QObject *parent = nullptr);
     QVariantMap setup() const;
+    QStringList profileNames() const { return profiles_.keys(); }
+    QString selectedProfile() const { return selectedProfile_; }
     bool active() const { return running() || paused(); }
     bool running() const { return session_.running(); }
     bool paused() const { return session_.paused(); }
@@ -28,19 +33,26 @@ public:
     int phase() const { return session_.phase(); }
     int round() const { return session_.round(); }
     int remaining() const;
-    Q_INVOKABLE bool saveSetup(int prep, int work, int rounds, int rest, int firstCue, int secondCue);
+    Q_INVOKABLE bool saveSetup(const QVariantMap &values);
+    Q_INVOKABLE bool saveProfile(const QString &name, const QVariantMap &values, bool update);
+    Q_INVOKABLE bool loadProfile(const QString &name);
+    Q_INVOKABLE bool removeProfile(const QString &name);
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void endSession(int expectedSession);
 
 signals:
     void setupChanged();
+    void profilesChanged();
     void stateChanged();
     void cue(int sound);
 
 private:
-    void refresh(Session::Cue sound);
+    void refresh(Sound sound);
+    void persist();
 
     Setup setup_;
+    QVariantMap profiles_;
+    QString selectedProfile_;
     QSettings settings_;
     QElapsedTimer clock_;
     QTimer ticker_;

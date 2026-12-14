@@ -25,13 +25,33 @@ ApplicationWindow {
         }
     }
 
+    // Keep this order aligned with the persisted Sound values.
+    readonly property var sounds: [
+        { name: qsTr("Single gong"), effect: startTone },
+        { name: qsTr("Desk bell"), effect: halfwayTone },
+        { name: qsTr("Double bell"), effect: finalMinuteTone },
+        { name: qsTr("Triple gong"), effect: endTone },
+        { name: qsTr("Chime"), effect: chimeTone },
+        { name: qsTr("Snare hit"), effect: snareTone },
+        { name: qsTr("Steam whistle"), effect: whistleTone }
+    ]
+
+    function soundName(sound) {
+        return sounds[sound - 1].name
+    }
+
+    function chooseSound(sound, apply) {
+        var dialog = pageStack.push(soundDialog, { selectedSound: sound })
+        dialog.accepted.connect(function() { apply(dialog.selectedSound) })
+    }
+
     function playCue(cue) {
-        var sounds = [startTone, halfwayTone, finalMinuteTone, endTone]
         for (var i = 0; i < sounds.length; ++i) {
-            if (sounds[i].playing)
-                sounds[i].stop()
+            var effect = sounds[i].effect
+            if (effect.playing)
+                effect.stop()
         }
-        sounds[cue - 1].play()
+        sounds[cue - 1].effect.play()
     }
 
     function updateNotification() {
@@ -53,8 +73,9 @@ ApplicationWindow {
     }
 
     KeepAlive {
-        enabled: intervalTimer.running || startTone.playing || halfwayTone.playing
-                 || finalMinuteTone.playing || endTone.playing
+        enabled: intervalTimer.running || app.sounds.some(function(sound) {
+            return sound.effect.playing
+        })
     }
     Notification {
         id: phaseNotice
@@ -66,6 +87,9 @@ ApplicationWindow {
     SoundEffect { id: halfwayTone; category: "alarm"; source: "../sounds/first.wav" }
     SoundEffect { id: finalMinuteTone; category: "alarm"; source: "../sounds/second.wav" }
     SoundEffect { id: endTone; category: "alarm"; source: "../sounds/end.wav" }
+    SoundEffect { id: chimeTone; category: "alarm"; source: "../sounds/chime.wav" }
+    SoundEffect { id: snareTone; category: "alarm"; source: "../sounds/snare.wav" }
+    SoundEffect { id: whistleTone; category: "alarm"; source: "../sounds/whistle.wav" }
 
     Connections {
         target: intervalTimer
@@ -77,18 +101,104 @@ ApplicationWindow {
         Page {
             id: setupPage
 
-            readonly property bool setupValid: prep.valid && work.valid
-                                               && rounds.valid && rest.valid
-                                               && first.valid && second.valid
-                                               && first.value < second.value
+            property int startSound: intervalTimer.setup.startSound
+            property int endSound: intervalTimer.setup.endSound
+            property int cueRevision: 0
+            property bool ready: false
+            readonly property string cueError: validateCues(cueModel.count, cueRevision)
+            readonly property bool setupValid: prep.valid && work.valid && rounds.valid
+                                               && rest.valid && cueError === ""
+
+            ListModel { id: cueModel }
+
+            Timer {
+                id: draftSaver
+                interval: 300
+                onTriggered: setupPage.rememberDraft()
+            }
+
+            Connections {
+                target: Qt.application
+                onStateChanged: {
+                    if (Qt.application.state !== Qt.ApplicationActive && draftSaver.running) {
+                        draftSaver.stop()
+                        setupPage.rememberDraft()
+                    }
+                }
+            }
+
+            function draftTextChanged() {
+                if (ready)
+                    draftSaver.restart()
+            }
+
+            function validateCues(count, revision) {
+                var seen = {}
+                for (var i = 0; i < count; ++i) {
+                    var text = cueModel.get(i).percentText
+                    var percent = Number(text)
+                    if (!/^[0-9]{1,2}$/.test(text) || percent < 1 || percent > 99)
+                        return qsTr("Enter a percentage from 1 to 99 for each cue.")
+                    if (seen[percent])
+                        return qsTr("Each cue needs a different percentage.")
+                    seen[percent] = true
+                }
+                return ""
+            }
+
+            function draft() {
+                var cues = []
+                for (var i = 0; i < cueModel.count; ++i) {
+                    var row = cueModel.get(i)
+                    cues.push({ percent: Number(row.percentText), sound: row.sound })
+                }
+                return { prep: prep.value, work: work.value, rounds: rounds.value, rest: rest.value,
+                         startSound: startSound, endSound: endSound, cues: cues }
+            }
+
+            function rememberDraft() {
+                if (ready && setupValid)
+                    intervalTimer.saveSetup(draft())
+            }
+
+            function addCue() {
+                var used = {}
+                for (var i = 0; i < cueModel.count; ++i)
+                    used[Number(cueModel.get(i).percentText)] = true
+                var percent = 50
+                while (used[percent])
+                    percent = percent % 99 + 1
+                cueModel.append({ percentText: String(percent), sound: 2 })
+                rememberDraft()
+            }
+
+            function loadDraft() {
+                draftSaver.stop()
+                ready = false
+                var saved = intervalTimer.setup
+                prep.text = String(saved.prep)
+                work.text = String(saved.work)
+                rounds.text = String(saved.rounds)
+                rest.text = String(saved.rest)
+                startSound = saved.startSound
+                endSound = saved.endSound
+                cueModel.clear()
+                for (var i = 0; i < saved.cues.length; ++i) {
+                    var cue = saved.cues[i]
+                    cueModel.append({ percentText: String(cue.percent), sound: cue.sound })
+                }
+                ready = true
+            }
 
             function startDraft() {
-                if (setupValid && intervalTimer.saveSetup(prep.value, work.value, rounds.value,
-                                                          rest.value, first.value, second.value))
+                if (setupValid && intervalTimer.saveSetup(draft()))
                     intervalTimer.toggle()
             }
 
-            Component.onCompleted: app.setupPage = setupPage
+            Component.onCompleted: {
+                loadDraft()
+                app.setupPage = setupPage
+            }
 
             SilicaFlickable {
                 id: scroller
@@ -96,6 +206,28 @@ ApplicationWindow {
                 contentHeight: content.height + Theme.paddingLarge
                 clip: true
                 VerticalScrollDecorator {}
+
+                PullDownMenu {
+                    visible: !intervalTimer.active
+                    MenuItem {
+                        text: qsTr("Profiles")
+                        enabled: intervalTimer.profileNames.length > 0
+                        onClicked: pageStack.push(profilesPage)
+                    }
+                    MenuItem {
+                        text: qsTr("Save as profile")
+                        enabled: setupPage.setupValid
+                        onClicked: pageStack.push(saveProfileDialog)
+                    }
+                    MenuItem {
+                        text: qsTr("Update profile")
+                        visible: intervalTimer.selectedProfile !== ""
+                        enabled: setupPage.setupValid
+                        onClicked: intervalTimer.saveProfile(intervalTimer.selectedProfile,
+                                                             setupPage.draft(), true)
+                    }
+                }
+
 
                 Connections {
                     target: intervalTimer
@@ -126,38 +258,9 @@ ApplicationWindow {
                             visible: intervalTimer.phase === 4
                             text: qsTr("Session complete")
                         }
-                        NumericField { id: prep; label: qsTr("Preparation (seconds)"); initial: intervalTimer.setup.prep; minimum: 0; maximum: 600 }
-                        NumericField { id: work; label: qsTr("Round length (seconds)"); initial: intervalTimer.setup.work; minimum: 1; maximum: 3600 }
-                        NumericField { id: rounds; label: qsTr("Rounds"); initial: intervalTimer.setup.rounds; minimum: 1; maximum: 99 }
-                        NumericField { id: rest; label: qsTr("Rest between rounds (seconds)"); initial: intervalTimer.setup.rest; minimum: 0; maximum: 3600 }
-                        NumericField { id: first; label: qsTr("First cue (%)"); initial: intervalTimer.setup.firstCue; minimum: 1; maximum: 98 }
-                        NumericField { id: second; label: qsTr("Second cue (%)"); initial: intervalTimer.setup.secondCue; minimum: 2; maximum: 99 }
-
-                        Label {
-                            x: Theme.horizontalPageMargin
-                            width: parent.width - 2 * x
-                            wrapMode: Text.Wrap
-                            text: first.value >= second.value
-                                  ? qsTr("The first cue must be earlier than the second.")
-                                  : qsTr("Cues at %1 and %2 · session %3")
-                                      .arg(app.duration(work.value * first.value / 100))
-                                      .arg(app.duration(work.value * second.value / 100))
-                                      .arg(app.duration(prep.value + work.value * rounds.value
-                                                        + rest.value * (rounds.value - 1)))
-                            visible: prep.valid && work.valid
-                                     && rounds.valid && rest.valid
-                                     && first.valid && second.valid
-                        }
-
-                        Button {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            text: qsTr("Preview sounds")
-                            onClicked: {
-                                var sample = soundPreview.nextCue
-                                app.playCue(sample)
-                                soundPreview.nextCue = sample % 4 + 1
-                            }
-                            QtObject { id: soundPreview; property int nextCue: 1 }
+                        SectionHeader {
+                            visible: intervalTimer.selectedProfile !== ""
+                            text: intervalTimer.selectedProfile
                         }
 
                         Button {
@@ -166,6 +269,96 @@ ApplicationWindow {
                             enabled: setupPage.setupValid
                             onClicked: setupPage.startDraft()
                         }
+
+                        NumericField { id: prep; label: qsTr("Preparation (seconds)"); minimum: 0; maximum: 600; onTextChanged: setupPage.draftTextChanged() }
+                        NumericField { id: work; label: qsTr("Round length (seconds)"); minimum: 1; maximum: 3600; onTextChanged: setupPage.draftTextChanged() }
+                        NumericField { id: rounds; label: qsTr("Rounds"); minimum: 1; maximum: 99; onTextChanged: setupPage.draftTextChanged() }
+                        NumericField { id: rest; label: qsTr("Rest between rounds (seconds)"); minimum: 0; maximum: 3600; onTextChanged: setupPage.draftTextChanged() }
+
+                        ValueButton {
+                            width: parent.width
+                            label: qsTr("Start sound")
+                            value: app.soundName(setupPage.startSound)
+                            onClicked: app.chooseSound(setupPage.startSound, function(sound) {
+                                setupPage.startSound = sound
+                                setupPage.rememberDraft()
+                            })
+                        }
+                        ValueButton {
+                            width: parent.width
+                            label: qsTr("End sound")
+                            value: app.soundName(setupPage.endSound)
+                            onClicked: app.chooseSound(setupPage.endSound, function(sound) {
+                                setupPage.endSound = sound
+                                setupPage.rememberDraft()
+                            })
+                        }
+
+                        SectionHeader { text: qsTr("Round cues") }
+
+                        Repeater {
+                            model: cueModel
+                            delegate: Column {
+                                width: parent.width
+
+                                NumericField {
+                                    label: qsTr("Cue %1 (%)").arg(index + 1)
+                                    minimum: 1
+                                    maximum: 99
+                                    property bool initialized: false
+                                    Component.onCompleted: {
+                                        text = percentText
+                                        initialized = true
+                                    }
+                                    onTextChanged: {
+                                        if (initialized && setupPage.ready && text !== percentText) {
+                                            cueModel.setProperty(index, "percentText", text)
+                                            ++setupPage.cueRevision
+                                            setupPage.draftTextChanged()
+                                        }
+                                    }
+                                }
+                                ValueButton {
+                                    width: parent.width
+                                    label: qsTr("Cue sound")
+                                    value: app.soundName(sound)
+                                    description: work.valid && Number(percentText) >= 1 && Number(percentText) <= 99
+                                                 ? qsTr("%1 remaining").arg(app.duration(work.value * (100 - Number(percentText)) / 100))
+                                                 : ""
+                                    onClicked: app.chooseSound(sound, function(chosen) {
+                                        cueModel.setProperty(index, "sound", chosen)
+                                        setupPage.rememberDraft()
+                                    })
+                                }
+                                Button {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: qsTr("Remove cue")
+                                    onClicked: {
+                                        cueModel.remove(index)
+                                        setupPage.rememberDraft()
+                                    }
+                                }
+                            }
+                        }
+
+                        Button {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: qsTr("Add cue")
+                            enabled: cueModel.count < 99
+                            onClicked: setupPage.addCue()
+                        }
+
+                        Label {
+                            x: Theme.horizontalPageMargin
+                            width: parent.width - 2 * x
+                            wrapMode: Text.Wrap
+                            text: setupPage.cueError !== "" ? setupPage.cueError
+                                  : qsTr("Session %1").arg(app.duration(prep.value + work.value * rounds.value
+                                                                        + rest.value * (rounds.value - 1)))
+                            visible: setupPage.cueError !== "" || setupPage.setupValid
+                        }
+
+
                     }
 
                     Column {
@@ -199,6 +392,139 @@ ApplicationWindow {
                         }
 
                     }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: soundDialog
+        Dialog {
+            id: soundPicker
+            property int selectedSound
+            DialogHeader { id: soundHeader; title: qsTr("Choose a sound") }
+            SilicaFlickable {
+                anchors.top: soundHeader.bottom
+                anchors.bottom: parent.bottom
+                width: parent.width
+                contentHeight: soundRows.height + Theme.paddingLarge
+                clip: true
+                VerticalScrollDecorator {}
+
+                Column {
+                    id: soundRows
+                    width: parent.width
+                    Repeater {
+                        model: app.sounds.length
+                        delegate: Row {
+                            width: parent.width
+                            BackgroundItem {
+                                width: parent.width - preview.width
+                                height: preview.height
+                                onClicked: soundPicker.selectedSound = index + 1
+                                Label {
+                                    anchors.left: parent.left
+                                    anchors.leftMargin: Theme.horizontalPageMargin
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: app.soundName(index + 1)
+                                    color: soundPicker.selectedSound === index + 1 ? Theme.highlightColor : Theme.primaryColor
+                                }
+                            }
+                            Button {
+                                id: preview
+                                text: qsTr("Preview")
+                                onClicked: app.playCue(index + 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: saveProfileDialog
+        Dialog {
+            canAccept: titleField.text.trim() !== "" && titleField.text.trim().length <= 60
+                       && intervalTimer.profileNames.indexOf(titleField.text.trim()) === -1
+                       && app.setupPage.setupValid && !intervalTimer.active
+            onAccepted: intervalTimer.saveProfile(titleField.text, app.setupPage.draft(), false)
+            Column {
+                width: parent.width
+                DialogHeader { acceptText: qsTr("Save profile") }
+                TextField {
+                    id: titleField
+                    width: parent.width
+                    label: qsTr("Profile name")
+                    placeholderText: label
+                    errorHighlight: text.trim().length > 60
+                                    || intervalTimer.profileNames.indexOf(text.trim()) !== -1
+                }
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    wrapMode: Text.Wrap
+                    visible: titleField.errorHighlight
+                    text: titleField.text.trim().length > 60
+                          ? qsTr("Use 60 characters or fewer.")
+                          : qsTr("A profile with this name already exists.")
+                }
+            }
+        }
+    }
+
+    Component {
+        id: profilesPage
+        Page {
+            SilicaListView {
+                anchors.fill: parent
+                header: PageHeader { title: qsTr("Profiles") }
+                model: intervalTimer.profileNames
+                VerticalScrollDecorator {}
+                delegate: ListItem {
+                    id: profileItem
+                    property string profileName: modelData
+                    onClicked: {
+                        if (intervalTimer.loadProfile(profileName)) {
+                            app.setupPage.loadDraft()
+                            pageStack.pop()
+                        }
+                    }
+                    menu: ContextMenu {
+                        MenuItem {
+                            text: qsTr("Delete")
+                            onClicked: pageStack.push(deleteProfileDialog, { profileName: profileItem.profileName })
+                        }
+                    }
+                    Label {
+                        anchors.left: parent.left
+                        anchors.leftMargin: Theme.horizontalPageMargin
+                        anchors.right: parent.right
+                        anchors.rightMargin: Theme.horizontalPageMargin
+                        anchors.verticalCenter: parent.verticalCenter
+                        elide: Text.ElideRight
+                        text: profileItem.profileName
+                        color: profileItem.highlighted || intervalTimer.selectedProfile === profileItem.profileName
+                               ? Theme.highlightColor : Theme.primaryColor
+                    }
+                }
+            }
+        }
+    }
+
+    Component {
+        id: deleteProfileDialog
+        Dialog {
+            property string profileName
+            onAccepted: intervalTimer.removeProfile(profileName)
+            Column {
+                width: parent.width
+                DialogHeader { acceptText: qsTr("Delete profile") }
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    wrapMode: Text.Wrap
+                    text: qsTr("Delete “%1”?").arg(profileName)
                 }
             }
         }
@@ -244,14 +570,15 @@ ApplicationWindow {
                 }
             }
             CoverActionList {
-                enabled: intervalTimer.active || (app.setupPage && app.setupPage.setupValid)
+                enabled: intervalTimer.active || (app.setupPage && app.setupPage.setupValid
+                                                  && pageStack.currentPage === app.setupPage)
                 CoverAction {
                     iconSource: intervalTimer.running ? "image://theme/icon-cover-pause"
                                                       : "image://theme/icon-cover-play"
                     onTriggered: {
                         if (intervalTimer.active)
                             intervalTimer.toggle()
-                        else if (app.setupPage)
+                        else if (app.setupPage && pageStack.currentPage === app.setupPage)
                             app.setupPage.startDraft()
                     }
                 }
