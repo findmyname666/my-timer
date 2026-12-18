@@ -43,6 +43,11 @@ git tag -a v0.1.0-1 -m "My Timer 0.1.0 stable"
 git push origin refs/tags/v0.1.0-1
 ```
 
+Stable release notes cover changes since the previous published stable release.
+The first stable release uses GitHub’s cumulative notes. Candidates compare
+against the previous published candidate for the same version, or the previous
+stable release at the start of a new cycle.
+
 ## Sound recordings
 
 - The default round start and end sounds use single- and triple-strike excerpts of [Boxing Bell Signals](https://freesound.org/people/Mateusz_Chenc/sounds/520998/) by Mateusz_Chenc.
