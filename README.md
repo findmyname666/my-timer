@@ -64,9 +64,10 @@ gh attestation verify ./your-package.rpm --repo findmyname666/my-timer \
 ```
 
 For releases published with this workflow, compare the dependency's tag and
-Git commit to the release you intended to install. Earlier release candidates
-recorded the commit that triggered GitHub Actions, which can differ from the
-packaged commit.
+Git commit to the release you intended to install. For earlier candidates, use
+`--signer-workflow findmyname666/my-timer/.github/workflows/publish.yml`.
+Those attestations recorded the commit that triggered GitHub Actions, which
+can differ from the packaged commit.
 
 ## Sound recordings
 
