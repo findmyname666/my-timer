@@ -41,7 +41,7 @@ def stable_plan(revision, ref_name):
     _, version, release = spec_fields(revision)
     if release != "1" or ref_name != f"v{version}-1":
         raise ValueError(f"Stable release requires RPM Release 1 and tag v{version}-1")
-    return {"tag": ref_name, "revision": revision, "candidate": "false"}
+    return {"tag": ref_name, "revision": revision}
 
 
 def candidate_tag(revision):
@@ -50,39 +50,57 @@ def candidate_tag(revision):
     return f"v{version}-0.rc.{sequence}"
 
 
-def package_candidate(revision, number, tag):
-    spec, version, _ = spec_fields(revision)
-    candidate_release = tag.removeprefix(f"v{version}-")
-    candidate_spec = re.sub(r"^Release:[^\n]*", f"Release: {candidate_release}", spec, flags=re.M)
-    tree = api("git/trees", {
+def with_release(spec, release):
+    updated, count = re.subn(
+        r"^Release:[^\n]*", f"Release: {release}", spec, flags=re.M
+    )
+    if count != 1:
+        raise ValueError(f"Expected one Release field in {SPEC}")
+    return updated
+
+
+def packaging_tree(revision, release):
+    spec, _, _ = spec_fields(revision)
+    return api("git/trees", {
         "base_tree": git("rev-parse", revision + "^{tree}"),
-        "tree": [{"path": SPEC, "mode": "100644", "type": "blob", "content": candidate_spec}],
+        "tree": [{"path": SPEC, "mode": "100644", "type": "blob",
+                  "content": with_release(spec, release)}],
     })["sha"]
+
+
+def reserve_tag(revision, tag, tree, message):
     refs = api(f"git/matching-refs/tags/{tag}")
     ref_name = f"refs/tags/{tag}"
     if any(ref["ref"] == ref_name for ref in refs):
-        packaged = api(f"commits/{tag}")
+        packaged = api(f"commits/refs/tags/{tag}")
         verified = (
             [parent["sha"] for parent in packaged["parents"]] == [revision]
             and packaged["commit"]["tree"]["sha"] == tree
         )
         if not verified:
-            raise ValueError(f"Candidate tag {tag} already points to another build")
-        return {"tag": tag, "revision": packaged["sha"], "candidate": "true"}
+            raise ValueError(f"Tag {tag} already points to another build")
+        return packaged["sha"]
 
     identity = {"name": "github-actions[bot]", "email": "41898282+github-actions[bot]@users.noreply.github.com",
                 "date": git("show", "-s", "--format=%cI", revision)}
     packaged = api("git/commits", {
-        "message": f"Package PR #{number} as {tag}",
+        "message": message,
         "parents": [revision], "tree": tree, "author": identity, "committer": identity,
     })["sha"]
     try:
         api("git/refs", {"ref": ref_name, "sha": packaged})
     except subprocess.CalledProcessError:
-        # A concurrent main workflow may have reserved the same tag.
-        if api(f"commits/{tag}")["sha"] != packaged:
+        # A concurrent workflow may have reserved the same tag.
+        if api(f"commits/refs/tags/{tag}")["sha"] != packaged:
             raise
-    return {"tag": tag, "revision": packaged, "candidate": "true"}
+    return packaged
+
+
+def package_candidate(revision, number, tag):
+    release = tag.split("-", 1)[1]
+    tree = packaging_tree(revision, release)
+    packaged = reserve_tag(revision, tag, tree, f"Package PR #{number} as {tag}")
+    return {"tag": tag, "revision": packaged}
 
 
 def candidates(head):

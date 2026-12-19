@@ -34,14 +34,14 @@ the merge result with the RPM release set to `0.rc.N`. GitHub publishes a
 prerelease after both builds pass, with matching source, checksums and RPM
 attestations.
 
-To cut a stable release from a tested candidate, branch from its tag, set
-`Release: 1` in the RPM spec, and commit that change. Then create and push the
-matching stable tag.
-
-```sh
-git tag -a v0.1.0-1 -m "My Timer 0.1.0 stable"
-git push origin refs/tags/v0.1.0-1
-```
+Repository administrators can promote a tested candidate from **Actions →
+Promote a release candidate → Run workflow** on the default branch. Enter the
+candidate tag and leave **Preview** selected to see the stable tag and changelog
+in the run summary. Clear **Preview** on a new run to publish. The workflow
+sets the RPM release to `1`, rebuilds and attests the RPMs, and publishes the
+stable tag, for example `v0.1.0-1`. To retry a failed promotion, run all jobs or
+start a new run so GitHub checks administrator permissions again. Bump the RPM
+version before starting the next candidate cycle.
 
 Stable release notes cover changes since the previous published stable release.
 The first stable release uses GitHub’s cumulative notes. Candidates compare
