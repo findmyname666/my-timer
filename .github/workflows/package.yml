@@ -22,59 +22,45 @@ jobs:
           g++ -std=c++14 -Wall -Wextra -Werror src/session.cpp tests/session.cpp -o session-test
           ./session-test
 
-  rpm:
-    name: Build RPM (${{ matrix.arch }})
+  build:
     needs: test
+    uses: findmyname666/sailfish-app-template/.github/workflows/build-rpm.yml@4a71c34c288b49e8885edff288ee2417d4ecb9bb
+    with:
+      revision: ${{ inputs.revision || github.sha }}
+      spec: rpm/harbour-my-timer.spec
+      artifact_prefix: rpm-${{ inputs.revision }}
+      targets: >-
+        [
+          {"arch": "aarch64", "version": "5.1.0.11", "digest": "sha256:31ba115546972af3630f4690acc204a4e09701358ae39be1883ca70e0eadda86", "upload": true},
+          {"arch": "armv7hl", "version": "5.1.0.11", "digest": "sha256:31ba115546972af3630f4690acc204a4e09701358ae39be1883ca70e0eadda86", "upload": true}
+        ]
+      sailjail_permissions: Audio
+      required_paths: |
+        /usr/bin/harbour-my-timer
+        /usr/share/applications/harbour-my-timer.desktop
+        /usr/share/harbour-my-timer/LICENSE
+        /usr/share/harbour-my-timer/qml/Main.qml
+        /usr/share/harbour-my-timer/qml/NumericField.qml
+        /usr/share/harbour-my-timer/qml/DurationDialog.qml
+        /usr/share/harbour-my-timer/sounds/start.wav
+        /usr/share/harbour-my-timer/sounds/first.wav
+        /usr/share/harbour-my-timer/sounds/second.wav
+        /usr/share/harbour-my-timer/sounds/end.wav
+        /usr/share/harbour-my-timer/sounds/chime.wav
+        /usr/share/harbour-my-timer/sounds/snare.wav
+        /usr/share/harbour-my-timer/sounds/whistle.wav
+        /usr/share/icons/hicolor/86x86/apps/harbour-my-timer.png
+        /usr/share/icons/hicolor/108x108/apps/harbour-my-timer.png
+        /usr/share/icons/hicolor/128x128/apps/harbour-my-timer.png
+        /usr/share/icons/hicolor/172x172/apps/harbour-my-timer.png
+
+  rpm-builds:
+    name: RPM builds
+    needs: build
+    if: always()
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        arch: [aarch64, armv7hl]
     env:
-      ARCH: ${{ matrix.arch }}
-      SDK: coderus/sailfishos-platform-sdk:5.1.0.11@sha256:31ba115546972af3630f4690acc204a4e09701358ae39be1883ca70e0eadda86
+      BUILD_RESULT: ${{ needs.build.result }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-          ref: ${{ inputs.revision || github.sha }}
-      - name: Build and inspect RPM
-        run: |
-          mkdir source packages
-          chmod 0777 packages
-          git archive HEAD | tar -xf - -C source
-          docker run --rm --privileged -e ARCH \
-            -v "$PWD/source:/source:ro" -v "$PWD/packages:/packages" "$SDK" \
-            bash -euo pipefail -c '
-              # Scratchbox2 shares the SDK user home with the target.
-              build_dir=$(mktemp -d "$HOME/my-timer-build.XXXXXX")
-              cp -R /source/. "$build_dir"
-              cd "$build_dir"
-              mb2 -t "SailfishOS-5.1.0.11-$ARCH" build
-
-              version=$(sed -n "s/^Version: *//p" rpm/harbour-my-timer.spec)
-              release=$(sed -n "s/^Release: *//p" rpm/harbour-my-timer.spec)
-              rpm_file="RPMS/harbour-my-timer-$version-$release.$ARCH.rpm"
-              rpm -qpl "$rpm_file" > rpm-files
-              cat rpm-files
-
-              grep -Fx /usr/bin/harbour-my-timer rpm-files
-              grep -Fx /usr/share/applications/harbour-my-timer.desktop rpm-files
-              for file in LICENSE qml/{Main,NumericField,DurationDialog}.qml sounds/{start,first,second,end,chime,snare,whistle}.wav; do
-                grep -Fx "/usr/share/harbour-my-timer/$file" rpm-files
-              done
-              for size in 86 108 128 172; do
-                grep -Fx "/usr/share/icons/hicolor/${size}x${size}/apps/harbour-my-timer.png" rpm-files
-              done
-              rpm2cpio "$rpm_file" | cpio --quiet -i --to-stdout ./usr/share/applications/harbour-my-timer.desktop > launcher
-              test "$(sed -n "s/^Permissions=//p" launcher)" = Audio
-              cp "$rpm_file" /packages/
-            '
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: rpm-${{ inputs.revision }}-${{ matrix.arch }}
-          path: packages/*.rpm
-          if-no-files-found: error
-          overwrite: true
-
+      - name: Require every RPM target to pass
+        run: test "$BUILD_RESULT" = success
