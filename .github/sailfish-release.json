@@ -1,0 +1,39 @@
+{
+  "package": "harbour-my-timer",
+  "spec": "rpm/harbour-my-timer.spec",
+  "paths": [
+    "src/",
+    "qml/",
+    "rpm/",
+    "sounds/",
+    "icons/",
+    "harbour-my-timer.pro",
+    "harbour-my-timer.desktop",
+    "LICENSE"
+  ],
+  "history_markers": [
+    ".github/scripts/release-plan.py"
+  ],
+  "architectures": [
+    "aarch64",
+    "armv7hl"
+  ],
+  "targets": [
+    {
+      "arch": "aarch64",
+      "version": "5.1.0.11",
+      "digest": "sha256:31ba115546972af3630f4690acc204a4e09701358ae39be1883ca70e0eadda86",
+      "upload": true
+    },
+    {
+      "arch": "armv7hl",
+      "version": "5.1.0.11",
+      "digest": "sha256:31ba115546972af3630f4690acc204a4e09701358ae39be1883ca70e0eadda86",
+      "upload": true
+    }
+  ],
+  "test_command": "g++ -std=c++14 -Wall -Wextra -Werror src/session.cpp tests/session.cpp -o session-test\n./session-test",
+  "attest": true,
+  "sailjail_permissions": "Audio",
+  "required_paths": "/usr/bin/harbour-my-timer\n/usr/share/applications/harbour-my-timer.desktop\n/usr/share/harbour-my-timer/LICENSE\n/usr/share/harbour-my-timer/qml/Main.qml\n/usr/share/harbour-my-timer/qml/NumericField.qml\n/usr/share/harbour-my-timer/qml/DurationDialog.qml\n/usr/share/harbour-my-timer/sounds/start.wav\n/usr/share/harbour-my-timer/sounds/first.wav\n/usr/share/harbour-my-timer/sounds/second.wav\n/usr/share/harbour-my-timer/sounds/end.wav\n/usr/share/harbour-my-timer/sounds/chime.wav\n/usr/share/harbour-my-timer/sounds/snare.wav\n/usr/share/harbour-my-timer/sounds/whistle.wav\n/usr/share/icons/hicolor/86x86/apps/harbour-my-timer.png\n/usr/share/icons/hicolor/108x108/apps/harbour-my-timer.png\n/usr/share/icons/hicolor/128x128/apps/harbour-my-timer.png\n/usr/share/icons/hicolor/172x172/apps/harbour-my-timer.png"
+}

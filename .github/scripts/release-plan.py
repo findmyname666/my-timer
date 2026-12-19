@@ -1,4 +1,4 @@
-"""Resolve a stable tag or reserve a candidate for a merged application PR."""
+"""Resolve a stable tag or reserve the matching packaging commit."""
 
 import json
 import os
@@ -8,8 +8,6 @@ import subprocess
 
 
 SPEC = "rpm/harbour-my-timer.spec"
-APP_PATHS = ("src/", "qml/", "rpm/", "sounds/", "icons/")
-APP_FILES = {"harbour-my-timer.pro", "harbour-my-timer.desktop", "LICENSE"}
 
 
 def git(*args):
@@ -42,12 +40,6 @@ def stable_plan(revision, ref_name):
     if release != "1" or ref_name != f"v{version}-1":
         raise ValueError(f"Stable release requires RPM Release 1 and tag v{version}-1")
     return {"tag": ref_name, "revision": revision}
-
-
-def candidate_tag(revision):
-    _, version, _ = spec_fields(revision)
-    sequence = git("rev-list", "--first-parent", "--count", revision)
-    return f"v{version}-0.rc.{sequence}"
 
 
 def with_release(spec, release):
@@ -96,51 +88,7 @@ def reserve_tag(revision, tag, tree, message):
     return packaged
 
 
-def package_candidate(revision, number, tag):
-    release = tag.split("-", 1)[1]
-    tree = packaging_tree(revision, release)
-    packaged = reserve_tag(revision, tag, tree, f"Package PR #{number} as {tag}")
-    return {"tag": tag, "revision": packaged}
-
-
-def candidates(head):
-    history = []
-    for revision in git("rev-list", "--first-parent", head).splitlines():
-        installed = subprocess.run(
-            ["git", "cat-file", "-e", f"{revision}:.github/scripts/release-plan.py"],
-            stderr=subprocess.DEVNULL,
-        ).returncode == 0
-        if not installed:
-            break
-        history.append(revision)
-
-    published = {entry["tag_name"] for entry in api("releases?per_page=100", paginate=True)
-                 if not entry["draft"]}
-    pulls = {
-        pr["merge_commit_sha"]: pr["number"]
-        for pr in api("pulls?state=closed&base=main&per_page=100", paginate=True)
-        if pr["merged_at"]
-    }
-    packages = []
-    for revision in reversed(history):
-        if revision not in pulls:
-            continue
-        tag = candidate_tag(revision)
-        if tag in published:
-            continue
-        number = pulls[revision]
-        files = api(f"pulls/{number}/files?per_page=100", paginate=True)
-        paths = {path for file in files for path in (file["filename"], file.get("previous_filename", ""))}
-        if any(path in APP_FILES or path.startswith(APP_PATHS) for path in paths):
-            packages.append(package_candidate(revision, number, tag))
-    return packages
-
-
 if __name__ == "__main__":
-    head = git("rev-parse", "HEAD")
-    if os.environ["GITHUB_REF_TYPE"] == "tag":
-        packages = [stable_plan(head, os.environ["GITHUB_REF_NAME"])]
-    else:
-        packages = candidates(head)
+    package = stable_plan(git("rev-parse", "HEAD"), os.environ["GITHUB_REF_NAME"])
     with Path(os.environ["GITHUB_OUTPUT"]).open("a") as out:
-        print("packages=" + json.dumps(packages, separators=(",", ":")), file=out)
+        print("packages=" + json.dumps([package], separators=(",", ":")), file=out)

@@ -12,12 +12,9 @@ permissions:
 
 jobs:
   prepare:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: write
-      pull-requests: read
     outputs:
       packages: ${{ steps.plan.outputs.packages }}
     steps:
@@ -26,8 +23,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - id: plan
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/release-plan.py
 
   checks:

@@ -32,7 +32,9 @@ aarch64 and armv7hl. A PR merged into `main` that changes the app or its
 packaging gets a candidate tag of the form `v0.1.0-0.rc.N`. The tag points to
 the merge result with the RPM release set to `0.rc.N`. GitHub publishes a
 prerelease after both builds pass, with matching source, checksums and RPM
-attestations.
+attestations. The Sailfish app template runs the prerelease process using
+`.github/sailfish-release.json`. Run **Actions → Prerelease → Run workflow** to
+preview unpublished candidates for `main`.
 
 Repository administrators can promote a tested candidate from **Actions →
 Promote a release candidate → Run workflow** on the default branch. Enter the
@@ -57,7 +59,7 @@ dependency. Use the GitHub CLI to verify the RPM and read that dependency.
 
 ```sh
 gh attestation verify ./your-package.rpm --repo findmyname666/my-timer \
-  --signer-workflow findmyname666/my-timer/.github/workflows/publish.yml \
+  --signer-workflow findmyname666/sailfish-app-template/.github/workflows/attest-rpm.yml \
   --format json --jq '.[].verificationResult.statement.predicate.buildDefinition.resolvedDependencies[]'
 ```
 
