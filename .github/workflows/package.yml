@@ -22,7 +22,7 @@ jobs:
           g++ -std=c++14 -Wall -Wextra -Werror src/session.cpp tests/session.cpp -o session-test
           ./session-test
 
-  rpm:
+  build:
     needs: test
     uses: findmyname666/sailfish-app-template/.github/workflows/build-rpm.yml@4a71c34c288b49e8885edff288ee2417d4ecb9bb
     with:
@@ -53,3 +53,14 @@ jobs:
         /usr/share/icons/hicolor/108x108/apps/harbour-my-timer.png
         /usr/share/icons/hicolor/128x128/apps/harbour-my-timer.png
         /usr/share/icons/hicolor/172x172/apps/harbour-my-timer.png
+
+  rpm-builds:
+    name: RPM builds
+    needs: build
+    if: always()
+    runs-on: ubuntu-24.04
+    env:
+      BUILD_RESULT: ${{ needs.build.result }}
+    steps:
+      - name: Require every RPM target to pass
+        run: test "$BUILD_RESULT" = success
