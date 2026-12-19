@@ -32,21 +32,41 @@ aarch64 and armv7hl. A PR merged into `main` that changes the app or its
 packaging gets a candidate tag of the form `v0.1.0-0.rc.N`. The tag points to
 the merge result with the RPM release set to `0.rc.N`. GitHub publishes a
 prerelease after both builds pass, with matching source, checksums and RPM
-attestations.
+attestations. CI and releases use the Sailfish app template and the package settings in
+`.github/sailfish-release.json`. Run **Actions → Prerelease → Run workflow** to
+preview unpublished candidates for `main`.
 
-To cut a stable release from a tested candidate, branch from its tag, set
-`Release: 1` in the RPM spec, and commit that change. Then create and push the
-matching stable tag.
-
-```sh
-git tag -a v0.1.0-1 -m "My Timer 0.1.0 stable"
-git push origin refs/tags/v0.1.0-1
-```
+Repository administrators can promote a tested candidate from **Actions →
+Promote a release candidate → Run workflow** on the default branch. Enter the
+candidate tag and leave **Preview** selected to see the stable tag and changelog
+in the run summary. Clear **Preview** on a new run to publish. The workflow
+sets the RPM release to `1`, rebuilds and attests the RPMs, and publishes the
+stable tag, for example `v0.1.0-1`. GitHub checks administrator permissions again when you rerun promotion jobs.
+Bump the RPM version before starting the next candidate cycle.
 
 Stable release notes cover changes since the previous published stable release.
 The first stable release uses GitHub’s cumulative notes. Candidates compare
 against the previous published candidate for the same version, or the previous
 stable release at the start of a new cycle.
+
+### RPM provenance v1
+
+The release workflow builds the RPMs from the `revision` of the release `tag`
+in the specified `repository`. The attestation records the workflow that
+started the build and identifies the commit actually packaged as a resolved
+dependency. Use the GitHub CLI to verify the RPM and read that dependency.
+
+```sh
+gh attestation verify ./your-package.rpm --repo findmyname666/my-timer \
+  --signer-workflow findmyname666/sailfish-app-template/.github/workflows/attest-rpm.yml \
+  --format json --jq '.[].verificationResult.statement.predicate.buildDefinition.resolvedDependencies[]'
+```
+
+For releases published with this workflow, compare the dependency's tag and
+Git commit to the release you intended to install. For earlier candidates, use
+`--signer-workflow findmyname666/my-timer/.github/workflows/publish.yml`.
+Those attestations recorded the commit that triggered GitHub Actions, which
+can differ from the packaged commit.
 
 ## Sound recordings
 
