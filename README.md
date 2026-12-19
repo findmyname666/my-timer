@@ -48,6 +48,22 @@ The first stable release uses GitHub’s cumulative notes. Candidates compare
 against the previous published candidate for the same version, or the previous
 stable release at the start of a new cycle.
 
+### RPM provenance v1
+
+The release workflow builds the RPMs from the `revision` of the release `tag`
+in the specified `repository`. The attestation records the workflow that
+started the build and identifies the commit actually packaged as a resolved
+dependency. Use the GitHub CLI to verify the RPM and read that dependency.
+
+```sh
+gh attestation verify ./your-package.rpm --repo findmyname666/my-timer \
+  --signer-workflow findmyname666/my-timer/.github/workflows/publish.yml \
+  --format json --jq '.[].verificationResult.statement.predicate.buildDefinition.resolvedDependencies[]'
+```
+
+Compare the dependency's tag and Git commit to the release you intended to
+install.
+
 ## Sound recordings
 
 - The default round start and end sounds use single- and triple-strike excerpts of [Boxing Bell Signals](https://freesound.org/people/Mateusz_Chenc/sounds/520998/) by Mateusz_Chenc.
