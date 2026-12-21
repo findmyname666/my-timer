@@ -32,7 +32,7 @@
       "upload": true
     }
   ],
-  "test_command": "g++ -std=c++14 -Wall -Wextra -Werror src/session.cpp tests/session.cpp -o session-test\n./session-test",
+  "test_command": "sudo apt-get update\nsudo apt-get install -y --no-install-recommends qtbase5-dev\nbash tests/run.sh",
   "attest": true,
   "sailjail_permissions": "Audio",
   "required_paths": "/usr/bin/harbour-my-timer\n/usr/share/applications/harbour-my-timer.desktop\n/usr/share/harbour-my-timer/LICENSE\n/usr/share/harbour-my-timer/qml/Main.qml\n/usr/share/harbour-my-timer/qml/NumericField.qml\n/usr/share/harbour-my-timer/qml/DurationDialog.qml\n/usr/share/harbour-my-timer/sounds/start.wav\n/usr/share/harbour-my-timer/sounds/first.wav\n/usr/share/harbour-my-timer/sounds/second.wav\n/usr/share/harbour-my-timer/sounds/end.wav\n/usr/share/harbour-my-timer/sounds/chime.wav\n/usr/share/harbour-my-timer/sounds/snare.wav\n/usr/share/harbour-my-timer/sounds/whistle.wav\n/usr/share/icons/hicolor/86x86/apps/harbour-my-timer.png\n/usr/share/icons/hicolor/108x108/apps/harbour-my-timer.png\n/usr/share/icons/hicolor/128x128/apps/harbour-my-timer.png\n/usr/share/icons/hicolor/172x172/apps/harbour-my-timer.png"

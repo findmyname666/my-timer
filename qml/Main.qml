@@ -8,6 +8,7 @@ ApplicationWindow {
     id: app
     allowedOrientations: Orientation.Portrait
     property var setupPage: null
+    property string pendingProfileName: ""
 
     function duration(seconds) {
         var minutes = Math.floor(seconds / 60)
@@ -105,6 +106,15 @@ ApplicationWindow {
         target: intervalTimer
         onCue: app.playCue(sound)
         onStateChanged: app.updateNotification()
+    }
+
+    Component {
+        id: storageErrorLabel
+        Label {
+            wrapMode: Text.Wrap
+            color: Theme.errorColor
+            text: intervalTimer.storageErrorMessage
+        }
     }
 
     initialPage: Component {
@@ -207,6 +217,11 @@ ApplicationWindow {
                     intervalTimer.toggle()
             }
 
+            function saveProfile(name, update) {
+                draftSaver.stop()
+                return intervalTimer.saveProfile(name, draft(), update)
+            }
+
             Component.onCompleted: {
                 loadDraft()
                 app.setupPage = setupPage
@@ -235,8 +250,7 @@ ApplicationWindow {
                         text: qsTr("Update profile")
                         visible: intervalTimer.selectedProfile !== ""
                         enabled: setupPage.setupValid
-                        onClicked: intervalTimer.saveProfile(intervalTimer.selectedProfile,
-                                                             setupPage.draft(), true)
+                        onClicked: setupPage.saveProfile(intervalTimer.selectedProfile, true)
                     }
                 }
 
@@ -258,6 +272,14 @@ ApplicationWindow {
                     spacing: Theme.paddingMedium
 
                     PageHeader { title: qsTr("My Timer") }
+
+                    Loader {
+                        x: Theme.horizontalPageMargin
+                        width: parent.width - 2 * x
+                        height: item ? item.implicitHeight : 0
+                        active: intervalTimer.storageError
+                        sourceComponent: storageErrorLabel
+                    }
 
                     Column {
                         width: parent.width
@@ -490,7 +512,9 @@ ApplicationWindow {
             canAccept: titleField.text.trim() !== "" && titleField.text.trim().length <= 60
                        && intervalTimer.profileNames.indexOf(titleField.text.trim()) === -1
                        && app.setupPage.setupValid && !intervalTimer.active
-            onAccepted: intervalTimer.saveProfile(titleField.text, app.setupPage.draft(), false)
+            onAccepted: app.pendingProfileName = app.setupPage.saveProfile(titleField.text, false)
+                        ? "" : titleField.text
+            onRejected: app.pendingProfileName = ""
             Column {
                 width: parent.width
                 DialogHeader { acceptText: qsTr("Save profile") }
@@ -499,6 +523,7 @@ ApplicationWindow {
                     width: parent.width
                     label: qsTr("Profile name")
                     placeholderText: label
+                    text: app.pendingProfileName
                     errorHighlight: text.trim().length > 60
                                     || intervalTimer.profileNames.indexOf(text.trim()) !== -1
                 }
@@ -518,8 +543,19 @@ ApplicationWindow {
     Component {
         id: profilesPage
         Page {
+            Loader {
+                id: profileStorageError
+                x: Theme.horizontalPageMargin
+                width: parent.width - 2 * x
+                height: item ? item.implicitHeight : 0
+                active: intervalTimer.storageError
+                sourceComponent: storageErrorLabel
+            }
             SilicaListView {
-                anchors.fill: parent
+                anchors.top: profileStorageError.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 header: PageHeader { title: qsTr("Profiles") }
                 model: intervalTimer.profileNames
                 VerticalScrollDecorator {}
