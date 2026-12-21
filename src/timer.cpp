@@ -1,6 +1,18 @@
 #include "timer.h"
 
+#include <QDir>
+#include <QSettings>
+#include <QStandardPaths>
+
 namespace {
+const auto timerStateKey = QStringLiteral("timerState");
+
+QString settingsPath()
+{
+    const auto directory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    return directory.isEmpty() ? QString() : QDir(directory).filePath(QStringLiteral("settings.conf"));
+}
+
 QVariantMap encodeSetup(const Setup &setup)
 {
     QVariantList cues;
@@ -41,37 +53,72 @@ bool decodeSetup(const QVariantMap &values, Setup &setup)
 
 Timer::Timer(QObject *parent) : QObject(parent)
 {
-    const auto read = [this](const char *key, int fallback) {
-        bool ok = false;
-        const int value = settings_.value(QString::fromLatin1(key), fallback).toInt(&ok);
-        return ok ? value : fallback;
-    };
-    if (settings_.contains(QStringLiteral("timerState"))) {
-        const auto state = settings_.value(QStringLiteral("timerState")).toMap();
-        decodeSetup(state.value(QStringLiteral("setup")).toMap(), setup_);
-        const auto savedProfiles = state.value(QStringLiteral("profiles")).toMap();
-        for (auto it = savedProfiles.cbegin(); it != savedProfiles.cend(); ++it) {
-            Setup profile;
-            if (decodeSetup(it.value().toMap(), profile))
-                profiles_.insert(it.key(), encodeSetup(profile));
-        }
-        const auto selected = state.value(QStringLiteral("selectedProfile")).toString();
-        if (profiles_.contains(selected))
-            selectedProfile_ = selected;
-    } else {
-        const Setup saved {read("prep", 15), read("work", 300), read("rounds", 30),
-                           read("rest", 30), Sound::SingleGong, Sound::TripleGong,
-                           {{read("firstCue", 50), Sound::DeskBell},
-                            {read("secondCue", 80), Sound::DoubleBell}}};
-        if (saved.valid())
-            setup_ = saved;
-    }
+    restoreSettings();
     clock_.start();
     ticker_.setSingleShot(true);
     ticker_.setTimerType(Qt::PreciseTimer);
     connect(&ticker_, &QTimer::timeout, this, [this] {
         refresh(session_.update(clock_.elapsed()));
     });
+}
+
+void Timer::restoreSettings()
+{
+    const auto path = settingsPath();
+    if (path.isEmpty()) {
+        setStorageError(StorageError::Unavailable);
+        return;
+    }
+    const QSettings settings(path, QSettings::NativeFormat);
+    const auto state = settings.value(timerStateKey);
+    if (settings.status() != QSettings::NoError) {
+        setStorageError(StorageError::Unavailable);
+        return;
+    }
+    if (state.isValid()) {
+        storedState_ = state;
+        restoreState(state.toMap());
+        return;
+    }
+
+    // The old default location may be readable when upgrading outside Sailjail.
+    const QSettings legacy;
+    const auto legacyState = legacy.value(timerStateKey);
+    if (legacyState.isValid()) {
+        restoreState(legacyState.toMap());
+    } else {
+        bool found = false;
+        const auto read = [&legacy, &found](const char *key, int fallback) {
+            const auto stored = legacy.value(QString::fromLatin1(key));
+            found = found || stored.isValid();
+            bool ok = false;
+            const int value = stored.toInt(&ok);
+            return ok ? value : fallback;
+        };
+        const Setup saved {read("prep", 15), read("work", 300), read("rounds", 30),
+                           read("rest", 30), Sound::SingleGong, Sound::TripleGong,
+                           {{read("firstCue", 50), Sound::DeskBell},
+                            {read("secondCue", 80), Sound::DoubleBell}}};
+        if (!found || !saved.valid())
+            return;
+        setup_ = saved;
+    }
+    draftNeedsSave_ = true;
+    persist(setup(), profiles_, selectedProfile_);
+}
+
+void Timer::restoreState(const QVariantMap &state)
+{
+    decodeSetup(state.value(QStringLiteral("setup")).toMap(), setup_);
+    const auto savedProfiles = state.value(QStringLiteral("profiles")).toMap();
+    for (auto it = savedProfiles.cbegin(); it != savedProfiles.cend(); ++it) {
+        Setup profile;
+        if (decodeSetup(it.value().toMap(), profile))
+            profiles_.insert(it.key(), encodeSetup(profile));
+    }
+    const auto selected = state.value(QStringLiteral("selectedProfile")).toString();
+    if (profiles_.contains(selected))
+        selectedProfile_ = selected;
 }
 
 QVariantMap Timer::setup() const
@@ -84,13 +131,65 @@ int Timer::remaining() const
     return int((session_.remaining(clock_.elapsed()) + 999) / 1000);
 }
 
-void Timer::persist()
+QString Timer::storageErrorMessage() const
 {
-    const QVariantMap state {{QStringLiteral("setup"), setup()},
-                             {QStringLiteral("profiles"), profiles_},
-                             {QStringLiteral("selectedProfile"), selectedProfile_}};
-    settings_.setValue(QStringLiteral("timerState"), state);
-    settings_.sync();
+    switch (storageError_) {
+    case StorageError::Unavailable:
+        return tr("Could not access timer settings. Try again.");
+    case StorageError::ReloadRequired:
+        return tr("Reopen My Timer to load the saved settings before saving again.");
+    case StorageError::NoError:
+        return {};
+    }
+    return {};
+}
+
+bool Timer::persist(const QVariantMap &setup, const QVariantMap &profiles, const QString &selectedProfile)
+{
+    const auto path = settingsPath();
+    if (path.isEmpty()) {
+        setStorageError(StorageError::Unavailable);
+        return false;
+    }
+
+    // Each attempt needs a fresh QSettings because status() retains the first error.
+    QSettings settings(path, QSettings::NativeFormat);
+    const auto previous = settings.value(timerStateKey);
+    if (settings.status() != QSettings::NoError) {
+        setStorageError(StorageError::Unavailable);
+        return false;
+    }
+    // A settings file that becomes readable after startup can contain other profiles.
+    if (previous != storedState_) {
+        setStorageError(StorageError::ReloadRequired);
+        return false;
+    }
+    const QVariantMap state {{QStringLiteral("setup"), setup},
+                             {QStringLiteral("profiles"), profiles},
+                             {QStringLiteral("selectedProfile"), selectedProfile}};
+    settings.setValue(timerStateKey, state);
+    settings.sync();
+    if (settings.status() != QSettings::NoError) {
+        // QSettings can retry pending writes when it is destroyed.
+        if (previous.isValid())
+            settings.setValue(timerStateKey, previous);
+        else
+            settings.remove(timerStateKey);
+        setStorageError(StorageError::Unavailable);
+        return false;
+    }
+    storedState_ = state;
+    draftNeedsSave_ = false;
+    setStorageError(StorageError::NoError);
+    return true;
+}
+
+void Timer::setStorageError(StorageError error)
+{
+    if (storageError_ != error) {
+        storageError_ = error;
+        emit storageErrorChanged();
+    }
 }
 
 bool Timer::saveSetup(const QVariantMap &values)
@@ -98,11 +197,16 @@ bool Timer::saveSetup(const QVariantMap &values)
     Setup draft;
     if (active() || !decodeSetup(values, draft))
         return false;
-    if (setup() != encodeSetup(draft)) {
+    const auto valuesToSave = encodeSetup(draft);
+    const bool changed = setup() != valuesToSave;
+    if (changed) {
         setup_ = draft;
-        persist();
-        emit setupChanged();
+        draftNeedsSave_ = true;
     }
+    if (draftNeedsSave_)
+        persist(valuesToSave, profiles_, selectedProfile_);
+    if (changed)
+        emit setupChanged();
     return true;
 }
 
@@ -113,10 +217,14 @@ bool Timer::saveProfile(const QString &name, const QVariantMap &values, bool upd
     if (active() || title.isEmpty() || title.size() > 60 || profiles_.contains(title) != update
             || (update && title != selectedProfile_) || !decodeSetup(values, draft))
         return false;
+    auto profiles = profiles_;
+    const auto valuesToSave = encodeSetup(draft);
+    profiles.insert(title, valuesToSave);
+    if (!persist(valuesToSave, profiles, title))
+        return false;
     setup_ = draft;
-    profiles_.insert(title, encodeSetup(draft));
+    profiles_ = profiles;
     selectedProfile_ = title;
-    persist();
     emit setupChanged();
     emit profilesChanged();
     return true;
@@ -124,10 +232,12 @@ bool Timer::saveProfile(const QString &name, const QVariantMap &values, bool upd
 
 bool Timer::loadProfile(const QString &name)
 {
-    if (active() || !decodeSetup(profiles_.value(name).toMap(), setup_))
+    const auto values = profiles_.value(name).toMap();
+    Setup draft;
+    if (active() || !decodeSetup(values, draft) || !persist(values, profiles_, name))
         return false;
+    setup_ = draft;
     selectedProfile_ = name;
-    persist();
     emit setupChanged();
     emit profilesChanged();
     return true;
@@ -135,11 +245,15 @@ bool Timer::loadProfile(const QString &name)
 
 bool Timer::removeProfile(const QString &name)
 {
-    if (active() || !profiles_.remove(name))
+    if (active() || !profiles_.contains(name))
         return false;
-    if (selectedProfile_ == name)
-        selectedProfile_.clear();
-    persist();
+    auto profiles = profiles_;
+    profiles.remove(name);
+    const auto selected = selectedProfile_ == name ? QString() : selectedProfile_;
+    if (!persist(setup(), profiles, selected))
+        return false;
+    profiles_ = profiles;
+    selectedProfile_ = selected;
     emit profilesChanged();
     return true;
 }

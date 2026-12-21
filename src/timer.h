@@ -3,7 +3,6 @@
 #include "session.h"
 #include <QElapsedTimer>
 #include <QObject>
-#include <QSettings>
 #include <QTimer>
 #include <QStringList>
 #include <QVariantMap>
@@ -13,6 +12,8 @@ class Timer : public QObject {
     Q_PROPERTY(QVariantMap setup READ setup NOTIFY setupChanged)
     Q_PROPERTY(QStringList profileNames READ profileNames NOTIFY profilesChanged)
     Q_PROPERTY(QString selectedProfile READ selectedProfile NOTIFY profilesChanged)
+    Q_PROPERTY(bool storageError READ storageError NOTIFY storageErrorChanged)
+    Q_PROPERTY(QString storageErrorMessage READ storageErrorMessage NOTIFY storageErrorChanged)
     Q_PROPERTY(bool active READ active NOTIFY stateChanged)
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY stateChanged)
@@ -26,6 +27,8 @@ public:
     QVariantMap setup() const;
     QStringList profileNames() const { return profiles_.keys(); }
     QString selectedProfile() const { return selectedProfile_; }
+    bool storageError() const { return storageError_ != StorageError::NoError; }
+    QString storageErrorMessage() const;
     bool active() const { return running() || paused(); }
     bool running() const { return session_.running(); }
     bool paused() const { return session_.paused(); }
@@ -43,17 +46,25 @@ public:
 signals:
     void setupChanged();
     void profilesChanged();
+    void storageErrorChanged();
     void stateChanged();
     void cue(int sound);
 
 private:
+    enum class StorageError { NoError, Unavailable, ReloadRequired };
+
     void refresh(Sound sound);
-    void persist();
+    void restoreSettings();
+    void restoreState(const QVariantMap &state);
+    bool persist(const QVariantMap &setup, const QVariantMap &profiles, const QString &selectedProfile);
+    void setStorageError(StorageError error);
 
     Setup setup_;
     QVariantMap profiles_;
     QString selectedProfile_;
-    QSettings settings_;
+    QVariant storedState_;
+    StorageError storageError_ = StorageError::NoError;
+    bool draftNeedsSave_ = false;
     QElapsedTimer clock_;
     QTimer ticker_;
     Session session_;
