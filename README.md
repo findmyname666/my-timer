@@ -53,11 +53,14 @@ stable release at the start of a new cycle.
 
 The release workflow signs the RPM digests together with the repository, release
 tag, and exact commit used to build the packages. Verify each downloaded RPM
-with the GitHub CLI and compare the reported tag and revision with the release
-you intended to install.
+using the signed bundle and compare the reported tag and revision with the
+release you intended to install.
 
 ```sh
-gh attestation verify ./your-package.rpm --repo findmyname666/my-timer \
+rpm=./your-package.rpm
+digest=$(sha256sum -- "$rpm")
+gh attestation download "$rpm" --repo findmyname666/my-timer &&
+gh attestation verify "$rpm" --repo findmyname666/my-timer --bundle "sha256:${digest%% *}.jsonl" \
   --signer-workflow findmyname666/sailfish-app-template/.github/workflows/attest-rpm.yml \
   --predicate-type 'https://github.com/findmyname666/sailfish-app-template/blob/main/README.md#rpm-release-source-v1' \
   --format json --jq '.[].verificationResult.statement.predicate'
