@@ -49,24 +49,25 @@ The first stable release uses GitHub’s cumulative notes. Candidates compare
 against the previous published candidate for the same version, or the previous
 stable release at the start of a new cycle.
 
-### RPM provenance v1
+### Verify the RPM source
 
-The release workflow builds the RPMs from the `revision` of the release `tag`
-in the specified `repository`. The attestation records the workflow that
-started the build and identifies the commit actually packaged as a resolved
-dependency. Use the GitHub CLI to verify the RPM and read that dependency.
+The release workflow signs the RPM digests together with the repository, release
+tag, and exact commit used to build the packages. Verify each downloaded RPM
+with the GitHub CLI and compare the reported tag and revision with the release
+you intended to install.
 
 ```sh
 gh attestation verify ./your-package.rpm --repo findmyname666/my-timer \
   --signer-workflow findmyname666/sailfish-app-template/.github/workflows/attest-rpm.yml \
-  --format json --jq '.[].verificationResult.statement.predicate.buildDefinition.resolvedDependencies[]'
+  --predicate-type 'https://github.com/findmyname666/sailfish-app-template/blob/main/README.md#rpm-release-source-v1' \
+  --format json --jq '.[].verificationResult.statement.predicate'
 ```
 
-For releases published with this workflow, compare the dependency's tag and
-Git commit to the release you intended to install. For earlier candidates, use
+For earlier releases that use GitHub's standard SLSA provenance, omit
+`--predicate-type` and use
 `--signer-workflow findmyname666/my-timer/.github/workflows/publish.yml`.
-Those attestations recorded the commit that triggered GitHub Actions, which
-can differ from the packaged commit.
+Those attestations identify the event commit, which can differ from the
+packaged commit.
 
 ## Sound recordings
 

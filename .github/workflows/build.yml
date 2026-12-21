@@ -11,6 +11,6 @@ permissions:
 
 jobs:
   checks:
-    uses: findmyname666/sailfish-app-template/.github/workflows/check-app.yml@28b011782731b0d5ba7fa9edd75d0c7970abe268
+    uses: findmyname666/sailfish-app-template/.github/workflows/check-app.yml@b61f6d0559dc1722196fb53d9208ea78aed35fdb
     with:
       artifact_prefix: rpm-${{ github.sha }}
