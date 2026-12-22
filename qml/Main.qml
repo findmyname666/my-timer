@@ -128,6 +128,8 @@ ApplicationWindow {
             property int restSeconds: intervalTimer.setup.rest
             property int cueRevision: 0
             property bool ready: false
+            property string profileSaveError: ""
+            property string updateErrorProfileName: ""
             readonly property string cueError: validateCues(cueModel.count, cueRevision)
             readonly property bool setupValid: rounds.valid && cueError === ""
 
@@ -219,7 +221,23 @@ ApplicationWindow {
 
             function saveProfile(name, update) {
                 draftSaver.stop()
-                return intervalTimer.saveProfile(name, draft(), update)
+                var updatedProfileName = update ? name.trim() : ""
+                var saved = intervalTimer.saveProfile(name, draft(), update)
+                if (!saved) {
+                    app.pendingProfileName = update ? "" : name
+                    updateErrorProfileName = updatedProfileName
+                    profileSaveError = intervalTimer.profileSaveStorageError
+                            ? intervalTimer.storageErrorMessage
+                            : qsTr("Could not save this profile. Try again.")
+                } else if (updateErrorProfileName === updatedProfileName) {
+                    dismissProfileSaveError()
+                }
+            }
+
+            function dismissProfileSaveError() {
+                app.pendingProfileName = ""
+                updateErrorProfileName = ""
+                profileSaveError = ""
             }
 
             Component.onCompleted: {
@@ -244,7 +262,7 @@ ApplicationWindow {
                     MenuItem {
                         text: qsTr("Save as profile")
                         enabled: setupPage.setupValid
-                        onClicked: pageStack.push(saveProfileDialog)
+                        onClicked: pageStack.push(saveProfileDialog, { initialName: app.pendingProfileName })
                     }
                     MenuItem {
                         text: qsTr("Update profile")
@@ -273,11 +291,31 @@ ApplicationWindow {
 
                     PageHeader { title: qsTr("My Timer") }
 
+                    Column {
+                        width: parent.width
+                        spacing: Theme.paddingSmall
+                        visible: setupPage.profileSaveError !== ""
+
+                        Label {
+                            x: Theme.horizontalPageMargin
+                            width: parent.width - 2 * x
+                            wrapMode: Text.Wrap
+                            color: Theme.errorColor
+                            text: setupPage.profileSaveError
+                        }
+                        Button {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: qsTr("Dismiss")
+                            onClicked: setupPage.dismissProfileSaveError()
+                        }
+                    }
+
                     Loader {
                         x: Theme.horizontalPageMargin
                         width: parent.width - 2 * x
                         height: item ? item.implicitHeight : 0
-                        active: intervalTimer.storageError
+                        active: intervalTimer.storageError && !intervalTimer.profileSaveStorageError
+                                && intervalTimer.storageErrorMessage !== setupPage.profileSaveError
                         sourceComponent: storageErrorLabel
                     }
 
@@ -509,12 +547,24 @@ ApplicationWindow {
     Component {
         id: saveProfileDialog
         Dialog {
-            canAccept: titleField.text.trim() !== "" && titleField.text.trim().length <= 60
-                       && intervalTimer.profileNames.indexOf(titleField.text.trim()) === -1
+            id: profileDialog
+            property string initialName: ""
+            property bool submitting: false
+            readonly property string profileName: titleField.text.trim()
+            readonly property bool nameTooLong: profileName.length > 60
+            readonly property bool duplicateName: intervalTimer.profileNames.indexOf(profileName) !== -1
+
+            canAccept: !submitting && profileName !== "" && !nameTooLong && !duplicateName
                        && app.setupPage.setupValid && !intervalTimer.active
-            onAccepted: app.pendingProfileName = app.setupPage.saveProfile(titleField.text, false)
-                        ? "" : titleField.text
-            onRejected: app.pendingProfileName = ""
+            onAccepted: {
+                submitting = true
+                app.setupPage.saveProfile(titleField.text, false)
+            }
+            onRejected: {
+                if (app.setupPage.updateErrorProfileName === "")
+                    app.setupPage.dismissProfileSaveError()
+            }
+
             Column {
                 width: parent.width
                 DialogHeader { acceptText: qsTr("Save profile") }
@@ -523,18 +573,26 @@ ApplicationWindow {
                     width: parent.width
                     label: qsTr("Profile name")
                     placeholderText: label
-                    text: app.pendingProfileName
-                    errorHighlight: text.trim().length > 60
-                                    || intervalTimer.profileNames.indexOf(text.trim()) !== -1
+                    text: profileDialog.initialName
+                    errorHighlight: !profileDialog.submitting
+                                    && (profileDialog.nameTooLong || profileDialog.duplicateName)
                 }
                 Label {
                     x: Theme.horizontalPageMargin
                     width: parent.width - 2 * x
                     wrapMode: Text.Wrap
                     visible: titleField.errorHighlight
-                    text: titleField.text.trim().length > 60
+                    text: profileDialog.nameTooLong
                           ? qsTr("Use 60 characters or fewer.")
                           : qsTr("A profile with this name already exists.")
+                }
+                Label {
+                    x: Theme.horizontalPageMargin
+                    width: parent.width - 2 * x
+                    wrapMode: Text.Wrap
+                    color: Theme.errorColor
+                    visible: !profileDialog.submitting && text !== ""
+                    text: app.setupPage.updateErrorProfileName === "" ? app.setupPage.profileSaveError : ""
                 }
             }
         }
@@ -548,7 +606,7 @@ ApplicationWindow {
                 x: Theme.horizontalPageMargin
                 width: parent.width - 2 * x
                 height: item ? item.implicitHeight : 0
-                active: intervalTimer.storageError
+                active: intervalTimer.storageError && !intervalTimer.profileSaveStorageError
                 sourceComponent: storageErrorLabel
             }
             SilicaListView {

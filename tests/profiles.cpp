@@ -22,11 +22,20 @@ int main(int argc, char **argv)
     Timer timer;
     const QString name = QStringLiteral("Sparring");
     if (action == "retry") {
+        assert(!timer.profileSaveStorageError());
         assert(!timer.saveProfile(name, timer.setup(), false));
         assert(timer.storageError());
+        assert(timer.profileSaveStorageError());
         assert(timer.profileNames().isEmpty());
+        auto draft = timer.setup();
+        draft["rounds"] = 42;
+        assert(timer.saveSetup(draft));
+        assert(timer.storageError());
+        assert(!timer.profileSaveStorageError());
         assert(QFile::remove(blocked.filePath("org.mytimer/MyTimer")));
-        assert(timer.saveProfile(name, timer.setup(), false));
+        assert(timer.saveSetup(draft));
+        assert(!timer.storageError());
+        assert(timer.saveProfile(name, draft, false));
         assert(!timer.storageError());
     } else if (action == "recover") {
         const auto directory = blocked.filePath("org.mytimer/MyTimer");
