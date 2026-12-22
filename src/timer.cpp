@@ -144,11 +144,12 @@ QString Timer::storageErrorMessage() const
     return {};
 }
 
-bool Timer::persist(const QVariantMap &setup, const QVariantMap &profiles, const QString &selectedProfile)
+bool Timer::persist(const QVariantMap &setup, const QVariantMap &profiles, const QString &selectedProfile,
+                    bool savingProfile)
 {
     const auto path = settingsPath();
     if (path.isEmpty()) {
-        setStorageError(StorageError::Unavailable);
+        setStorageError(StorageError::Unavailable, savingProfile);
         return false;
     }
 
@@ -156,12 +157,12 @@ bool Timer::persist(const QVariantMap &setup, const QVariantMap &profiles, const
     QSettings settings(path, QSettings::NativeFormat);
     const auto previous = settings.value(timerStateKey);
     if (settings.status() != QSettings::NoError) {
-        setStorageError(StorageError::Unavailable);
+        setStorageError(StorageError::Unavailable, savingProfile);
         return false;
     }
     // A settings file that becomes readable after startup can contain other profiles.
     if (previous != storedState_) {
-        setStorageError(StorageError::ReloadRequired);
+        setStorageError(StorageError::ReloadRequired, savingProfile);
         return false;
     }
     const QVariantMap state {{QStringLiteral("setup"), setup},
@@ -175,7 +176,7 @@ bool Timer::persist(const QVariantMap &setup, const QVariantMap &profiles, const
             settings.setValue(timerStateKey, previous);
         else
             settings.remove(timerStateKey);
-        setStorageError(StorageError::Unavailable);
+        setStorageError(StorageError::Unavailable, savingProfile);
         return false;
     }
     storedState_ = state;
@@ -184,10 +185,11 @@ bool Timer::persist(const QVariantMap &setup, const QVariantMap &profiles, const
     return true;
 }
 
-void Timer::setStorageError(StorageError error)
+void Timer::setStorageError(StorageError error, bool savingProfile)
 {
-    if (storageError_ != error) {
+    if (storageError_ != error || profileSaveStorageError_ != savingProfile) {
         storageError_ = error;
+        profileSaveStorageError_ = savingProfile;
         emit storageErrorChanged();
     }
 }
@@ -220,7 +222,7 @@ bool Timer::saveProfile(const QString &name, const QVariantMap &values, bool upd
     auto profiles = profiles_;
     const auto valuesToSave = encodeSetup(draft);
     profiles.insert(title, valuesToSave);
-    if (!persist(valuesToSave, profiles, title))
+    if (!persist(valuesToSave, profiles, title, true))
         return false;
     setup_ = draft;
     profiles_ = profiles;

@@ -14,6 +14,7 @@ class Timer : public QObject {
     Q_PROPERTY(QString selectedProfile READ selectedProfile NOTIFY profilesChanged)
     Q_PROPERTY(bool storageError READ storageError NOTIFY storageErrorChanged)
     Q_PROPERTY(QString storageErrorMessage READ storageErrorMessage NOTIFY storageErrorChanged)
+    Q_PROPERTY(bool profileSaveStorageError READ profileSaveStorageError NOTIFY storageErrorChanged)
     Q_PROPERTY(bool active READ active NOTIFY stateChanged)
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool paused READ paused NOTIFY stateChanged)
@@ -29,6 +30,7 @@ public:
     QString selectedProfile() const { return selectedProfile_; }
     bool storageError() const { return storageError_ != StorageError::NoError; }
     QString storageErrorMessage() const;
+    bool profileSaveStorageError() const { return profileSaveStorageError_; }
     bool active() const { return running() || paused(); }
     bool running() const { return session_.running(); }
     bool paused() const { return session_.paused(); }
@@ -56,14 +58,16 @@ private:
     void refresh(Sound sound);
     void restoreSettings();
     void restoreState(const QVariantMap &state);
-    bool persist(const QVariantMap &setup, const QVariantMap &profiles, const QString &selectedProfile);
-    void setStorageError(StorageError error);
+    bool persist(const QVariantMap &setup, const QVariantMap &profiles, const QString &selectedProfile,
+                 bool savingProfile = false);
+    void setStorageError(StorageError error, bool savingProfile = false);
 
     Setup setup_;
     QVariantMap profiles_;
     QString selectedProfile_;
     QVariant storedState_;
     StorageError storageError_ = StorageError::NoError;
+    bool profileSaveStorageError_ = false;
     bool draftNeedsSave_ = false;
     QElapsedTimer clock_;
     QTimer ticker_;
